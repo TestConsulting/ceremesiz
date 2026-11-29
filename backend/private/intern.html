@@ -609,6 +609,10 @@ button.org-node:hover{box-shadow:0 0 0 2px var(--co)}
 .bd-col{width:290px;flex:none;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column}
 .bd-col.over{border-color:var(--brass);background:var(--brass-soft)}
 .bd-col-h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.bd-col-h[draggable]{cursor:grab}
+.bd-column-dragging{opacity:.5}
+.bd-drop-before{box-shadow:-4px 0 var(--brass)}
+.bd-drop-after{box-shadow:4px 0 var(--brass)}
 .bd-col-h b{font-size:13px}
 .bd-count{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);background:var(--field);border-radius:999px;padding:1px 8px}
 .bd-list{display:grid;gap:0;padding:10px;min-height:56px;align-content:start}
@@ -2053,7 +2057,7 @@ function applySharedBoard(result){
   if(!board.cols.some(c=>c.id===bdQuick))bdQuick=null;
   if(!board.cards.some(k=>k.id===bdQuickBefore&&k.col===bdQuick&&!k.archived))bdQuickBefore=null;
 }
-const canRefreshBoard=()=>boardActive()&&!document.hidden&&!boardPending&&!bdForm&&!bdQuick&&!bdDrag&&
+const canRefreshBoard=()=>boardActive()&&!document.hidden&&!boardPending&&!bdForm&&!bdQuick&&!bdDrag&&!bdColumnDrag&&
   document.activeElement?.id!=='bdQ';
 async function refreshBoard(){
   if(!canRefreshBoard())return;
@@ -2112,7 +2116,7 @@ async function importLocalBoard(){
   if(boardActive())viewBoard();
 }
 setInterval(refreshBoard,15000);
-let bdF={co:'alle',who:'alle',q:'',due:false},bdForm=null,bdQuick=null,bdQuickBefore=null,bdDrag=null,bdArchiveOpen=false;
+let bdF={co:'alle',who:'alle',q:'',due:false},bdForm=null,bdQuick=null,bdQuickBefore=null,bdDrag=null,bdColumnDrag=null,bdArchiveOpen=false;
 const bdUse=(kind,id)=>board.cards.filter(k=>kind==='people'?k.who.includes(id):k.co===id).length;
 function bdDueDate(value){
   const weekday=new Date(value+'T00:00:00Z').getUTCDay();
@@ -2180,7 +2184,7 @@ function viewBoard(){
     </div></div>
   <div class="bd-scroll"><div class="bd" id="bd">${board.cols.map(c=>{const cards=active.filter(k=>k.col===c.id),vis=cards.filter(bdVisible);
     return `<section class="bd-col" data-col="${c.id}" aria-label="Spalte ${esc(c.n)}">
-      <div class="bd-col-h"><b>${esc(c.n)}${c.done?' <span class="pill good" style="font-size:10px;padding:0 6px">fertig</span>':''}</b><span style="display:flex;gap:4px;align-items:center"><span class="bd-count">${vis.length}${vis.length!==cards.length?' / '+cards.length:''}</span><button class="tl-edit" data-coled="${c.id}" aria-label="Spalte ${esc(c.n)} bearbeiten" title="Spalte bearbeiten">✎</button></span></div>
+      <div class="bd-col-h" draggable="true" title="Spalte zum Verschieben ziehen"><b>${esc(c.n)}${c.done?' <span class="pill good" style="font-size:10px;padding:0 6px">fertig</span>':''}</b><span style="display:flex;gap:4px;align-items:center"><span class="bd-count">${vis.length}${vis.length!==cards.length?' / '+cards.length:''}</span><button class="tl-edit" data-coled="${c.id}" aria-label="Spalte ${esc(c.n)} bearbeiten" title="Spalte bearbeiten">✎</button></span></div>
       <div class="bd-list" data-list="${c.id}">${vis.map((card,i)=>{
         const gap=i===0?'':bdQuick===c.id&&bdQuickBefore===card.id?quickForm(c.id):
           `<button type="button" class="bd-insert" data-qa="${c.id}" data-before="${esc(card.id)}" aria-label="Karte vor ${esc(card.t)} hinzufügen" title="Karte hier hinzufügen"><span aria-hidden="true">+</span></button>`;
@@ -2262,13 +2266,58 @@ function viewBoard(){
   });
   $$('.bd-col').forEach(col=>{
     const list=col.querySelector('.bd-list');
-    col.ondragover=e=>{if(!bdDrag)return;e.preventDefault();col.classList.add('over');
+    const header=col.querySelector('.bd-col-h');
+    const clearColumnDrop=()=>col.classList.remove('bd-drop-before','bd-drop-after');
+    const dropAfter=event=>{const bounds=col.getBoundingClientRect();return event.clientX>=bounds.left+bounds.width/2;};
+    header.ondragstart=event=>{
+      bdColumnDrag=col.dataset.col;
+      event.dataTransfer.effectAllowed='move';
+      event.dataTransfer.setData('text/plain',bdColumnDrag);
+      col.classList.add('bd-column-dragging');
+    };
+    header.ondragend=()=>{
+      bdColumnDrag=null;
+      col.classList.remove('bd-column-dragging');
+      $$('.bd-drop-before,.bd-drop-after').forEach(el=>el.classList.remove('bd-drop-before','bd-drop-after'));
+    };
+    col.ondragover=e=>{
+      if(bdColumnDrag){
+        if(bdColumnDrag===col.dataset.col)return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect='move';
+        const after=dropAfter(e);
+        col.classList.toggle('bd-drop-before',!after);
+        col.classList.toggle('bd-drop-after',after);
+        return;
+      }
+      if(!bdDrag)return;e.preventDefault();col.classList.add('over');
       $$('.bd-ph').forEach(p=>p.remove());const after=[...list.children].find(c=>{if(!c.dataset.cardRow||c.dataset.cardRow===bdDrag)return false;const r=c.getBoundingClientRect();return e.clientY<r.top+r.height/2});
       const ph=document.createElement('div');ph.className='bd-ph';after?list.insertBefore(ph,after):list.appendChild(ph)};
-    col.ondragleave=e=>{if(!col.contains(e.relatedTarget)){col.classList.remove('over');col.querySelectorAll('.bd-ph').forEach(p=>p.remove())}};
-    col.ondrop=e=>{e.preventDefault();if(!bdDrag)return;const ph=list.querySelector('.bd-ph');const next=ph&&ph.nextElementSibling&&ph.nextElementSibling.dataset?ph.nextElementSibling.dataset.cardRow:null;
+    col.ondragleave=e=>{if(!col.contains(e.relatedTarget)){clearColumnDrop();col.classList.remove('over');col.querySelectorAll('.bd-ph').forEach(p=>p.remove())}};
+    col.ondrop=e=>{
+      if(bdColumnDrag){
+        e.preventDefault();
+        const id=bdColumnDrag;
+        bdColumnDrag=null;
+        $('.bd-column-dragging')?.classList.remove('bd-column-dragging');
+        clearColumnDrop();
+        bdMoveColumn(id,col.dataset.col,dropAfter(e));
+        return;
+      }
+      if(!bdDrag)return;e.preventDefault();const ph=list.querySelector('.bd-ph');const next=ph&&ph.nextElementSibling&&ph.nextElementSibling.dataset?ph.nextElementSibling.dataset.cardRow:null;
       bdMove(bdDrag,col.dataset.col,next);bdDrag=null;viewBoard()};
   });
+}
+function bdMoveColumn(id,targetId,after){
+  if(id===targetId)return;
+  const from=board.cols.findIndex(col=>col.id===id);
+  if(from<0||!board.cols.some(col=>col.id===targetId))return;
+  const [column]=board.cols.splice(from,1);
+  const to=board.cols.findIndex(col=>col.id===targetId)+(after?1:0);
+  board.cols.splice(to,0,column);
+  if(from===to)return;
+  saveBoard('Spalte verschoben');
+  viewBoard();
 }
 function bdMove(id,colId,beforeId){
   const i=board.cards.findIndex(k=>k.id===id);if(i<0)return;const [k]=board.cards.splice(i,1);const was=k.col;k.col=colId;
