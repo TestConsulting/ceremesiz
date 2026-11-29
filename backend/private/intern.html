@@ -2132,6 +2132,7 @@ function bdCardHTML(k){
     <button type="button" class="bd-card-action bd-card-delete" data-card-delete="${esc(k.id)}" aria-label="${esc(k.t)} löschen" title="Karte löschen">×</button></div>`;
 }
 function viewBoard(){
+  const scrollLeft=$('.bd-scroll')?.scrollLeft??0;
   const active=board.cards.filter(k=>!k.archived),archived=board.cards.filter(k=>k.archived);
   const open=active.filter(k=>!bdDone(k)).length,late=active.filter(k=>bdDueCls(k)==='late').length;
   $('#main').innerHTML=head(null,'Aufgaben','Aufgaben-Board',`${legacyBoard?.cards?.some(k=>!k.demo)&&!store.get('ch_board_imported_v1',false)?'<button class="btn" id="bdImport">Lokale Aufgaben übernehmen</button>':''}<button class="btn" id="bdSet">Personen &amp; Firmen</button><button class="btn" id="bdAddCol">+ Spalte</button><button class="btn primary" id="bdAddCard">+ Karte</button>`)+`
@@ -2155,6 +2156,7 @@ function viewBoard(){
     <div class="bd-archive-list">${archived.length?archived.map(bdCardHTML).join(''):'<span class="muted">Keine archivierten Karten</span>'}</div>
   </details>
   <div id="bdFormWrap"></div>`;
+  $('.bd-scroll').scrollLeft=scrollLeft;
   $('#bdArchive').ontoggle=e=>{bdArchiveOpen=e.currentTarget.open};
   if($('#bdImport'))$('#bdImport').onclick=importLocalBoard;
   $$('[data-bco]').forEach(b=>b.onclick=()=>{bdF.co=b.dataset.bco;viewBoard()});
@@ -2179,14 +2181,12 @@ function viewBoard(){
   });
   $$('[data-card-archive]').forEach(button=>button.onclick=()=>{
     const card=board.cards.find(k=>k.id===button.dataset.cardArchive);
-    const boardScroll=$('.bd-scroll').scrollLeft;
     const pageScroll=window.scrollY;
     const row=button.closest('[data-card-row]');
     const neighbor=(row.nextElementSibling||row.previousElementSibling)?.dataset.cardRow;
     card.archived=!card.archived;
     saveBoard(card.archived?'Karte archiviert':'Karte wiederhergestellt');
     viewBoard();
-    $('.bd-scroll').scrollLeft=boardScroll;
     window.scrollTo({top:pageScroll,behavior:'instant'});
     const nextButton=neighbor&&$(`[data-card-archive="${neighbor}"]`);
     const fallback=card.archived?$(`[data-coled="${card.col}"]`):$('#bdArchive summary');
