@@ -599,6 +599,11 @@ button.org-node:hover{box-shadow:0 0 0 2px var(--co)}
 .emp-meta small .pill{font-size:10.5px;padding:1px 8px}
 /* Aufgaben-Board */
 .bd-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.bd-move-menu{position:fixed;inset:auto;margin:0;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;min-width:min(200px,100%);padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.bd-move-menu strong{display:block;padding:6px 8px;font-size:12px}
+.bd-move-menu button{display:block;width:100%;padding:7px 8px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.bd-move-menu button:not(:disabled):hover,.bd-move-menu button:focus-visible{background:var(--field)}
+.bd-move-menu button:disabled{color:var(--muted);cursor:default}
 .bd-scroll{overflow-x:auto;padding-bottom:10px}
 .bd{display:flex;gap:14px;align-items:flex-start;min-width:min-content}
 .bd-col{width:290px;flex:none;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column}
@@ -2131,6 +2136,27 @@ function bdCardHTML(k){
     <button type="button" class="bd-card-action bd-card-archive" data-card-archive="${esc(k.id)}" aria-label="${esc(k.t)} ${k.archived?'wiederherstellen':'archivieren'}" title="${k.archived?'Wiederherstellen':'Archivieren'}">${k.archived?'↶':`<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 9h16v12H4zM3 4h18v5H3zM9 13h6"/></svg>`}</button>
     <button type="button" class="bd-card-action bd-card-delete" data-card-delete="${esc(k.id)}" aria-label="${esc(k.t)} löschen" title="Karte löschen">×</button></div>`;
 }
+function openBdMoveMenu(event,row){
+  event.preventDefault();
+  const trigger=row.querySelector('[data-card]');
+  const card=board.cards.find(k=>k.id===trigger.dataset.card);
+  const menu=$('#bdMoveMenu');
+  if(menu.matches(':popover-open'))menu.hidePopover();
+  menu.innerHTML='<strong>Verschieben nach</strong>'+board.cols.map(col=>
+    `<button type="button" data-move-col="${esc(col.id)}" ${col.id===card.col?'disabled':''}>${esc(col.n)}${col.id===card.col?' (aktuell)':''}</button>`).join('');
+  menu.querySelectorAll('[data-move-col]:not(:disabled)').forEach(button=>button.onclick=()=>{
+    menu.hidePopover();
+    bdMove(card.id,button.dataset.moveCol);
+    viewBoard();
+    $(`[data-card="${card.id}"]`)?.focus({preventScroll:true});
+  });
+  menu.showPopover();
+  const anchor=trigger.getBoundingClientRect();
+  const x=event.clientX||anchor.left, y=event.clientY||anchor.bottom;
+  menu.style.left=Math.max(8,Math.min(x,innerWidth-menu.offsetWidth-8))+'px';
+  menu.style.top=Math.max(8,Math.min(y,innerHeight-menu.offsetHeight-8))+'px';
+  (menu.querySelector('button:not(:disabled)')||menu).focus({preventScroll:true});
+}
 function viewBoard(){
   const scrollLeft=$('.bd-scroll')?.scrollLeft??0;
   const active=board.cards.filter(k=>!k.archived),archived=board.cards.filter(k=>k.archived);
@@ -2155,6 +2181,7 @@ function viewBoard(){
   <details id="bdArchive" ${bdArchiveOpen?'open':''}><summary>Archiv (${archived.length})</summary>
     <div class="bd-archive-list">${archived.length?archived.map(bdCardHTML).join(''):'<span class="muted">Keine archivierten Karten</span>'}</div>
   </details>
+  <div id="bdMoveMenu" class="bd-move-menu" popover tabindex="-1" role="group" aria-label="Verschieben nach"></div>
   <div id="bdFormWrap"></div>`;
   $('.bd-scroll').scrollLeft=scrollLeft;
   $('#bdArchive').ontoggle=e=>{bdArchiveOpen=e.currentTarget.open};
@@ -2199,6 +2226,7 @@ function viewBoard(){
       $('#bdAddCard').focus();
     }
   });
+  $$('#bd [data-card-row]').forEach(row=>row.oncontextmenu=event=>openBdMoveMenu(event,row));
   $$('[data-card]').forEach(el=>{
     el.onclick=()=>openCard(el.dataset.card);
     if(el.draggable)el.ondragstart=e=>{bdDrag=el.dataset.card;el.classList.add('dragging');try{e.dataTransfer.setData('text/plain',bdDrag);e.dataTransfer.effectAllowed='move'}catch(x){}};
