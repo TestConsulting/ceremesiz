@@ -2179,10 +2179,18 @@ function viewBoard(){
   });
   $$('[data-card-archive]').forEach(button=>button.onclick=()=>{
     const card=board.cards.find(k=>k.id===button.dataset.cardArchive);
+    const boardScroll=$('.bd-scroll').scrollLeft;
+    const pageScroll=window.scrollY;
+    const row=button.closest('[data-card-row]');
+    const neighbor=(row.nextElementSibling||row.previousElementSibling)?.dataset.cardRow;
     card.archived=!card.archived;
     saveBoard(card.archived?'Karte archiviert':'Karte wiederhergestellt');
     viewBoard();
-    $('#bdArchive summary').focus();
+    $('.bd-scroll').scrollLeft=boardScroll;
+    window.scrollTo({top:pageScroll,behavior:'instant'});
+    const nextButton=neighbor&&$(`[data-card-archive="${neighbor}"]`);
+    const fallback=card.archived?$(`[data-coled="${card.col}"]`):$('#bdArchive summary');
+    (nextButton||fallback)?.focus({preventScroll:true});
   });
   $$('[data-card-delete]').forEach(button=>button.onclick=()=>{
     const k=board.cards.find(card=>card.id===button.dataset.cardDelete);
