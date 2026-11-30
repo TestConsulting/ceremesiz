@@ -613,6 +613,8 @@ button.org-node:hover{box-shadow:0 0 0 2px var(--co)}
 .bd-column-dragging{opacity:.5}
 .bd-drop-before{box-shadow:-4px 0 var(--brass)}
 .bd-drop-after{box-shadow:4px 0 var(--brass)}
+.bd-col-archive{display:grid;place-items:center}
+.bd-col-archive:disabled{opacity:.4;cursor:default}
 .bd-col-h b{font-size:13px}
 .bd-count{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);background:var(--field);border-radius:999px;padding:1px 8px}
 .bd-list{display:grid;gap:0;padding:10px;min-height:56px;align-content:start}
@@ -2133,6 +2135,7 @@ function bdVisible(k){
   if(bdF.q){const q=bdF.q.toLowerCase();if(!(k.t+' '+(k.d||'')).toLowerCase().includes(q))return false}
   return true;
 }
+const bdArchiveIcon="<svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M4 9h16v12H4zM3 4h18v5H3zM9 13h6\"/></svg>";
 function bdCardHTML(k){
   const done=bdDone(k),dc=bdDueCls(k),okN=k.cl.filter(x=>x.ok).length,p=BD_PRIO[k.prio]||BD_PRIO.mittel,co=bdCo(k.co);
   return `<div class="bd-card-row" data-card-row="${esc(k.id)}"><button type="button" class="bd-card ${done?'done':''}" draggable="${!k.archived}" data-card="${esc(k.id)}" style="--co:${co?co.c:'var(--line)'}" aria-label="${esc(k.t)} öffnen">
@@ -2143,7 +2146,7 @@ function bdCardHTML(k){
       ${k.demo?'<span class="bd-cl">Beispiel</span>':''}
       <span class="bd-av">${k.who.map(id=>{const pp=bdP(id);return pp?`<span style="background:${pp.c}" title="${esc(pp.n)}">${pp.img?`<img src="${pp.img}" alt="">`:esc(iniOf(pp.n))}</span>`:''}).join('')}</span></div></button>
     <button type="button" class="bd-card-action bd-card-check" data-card-check="${esc(k.id)}" aria-pressed="${done}" aria-label="${esc(k.t)}: Erledigt" title="${done?'Als offen markieren':'Als erledigt markieren'}"><span aria-hidden="true">${done?'✓':''}</span></button>
-    <button type="button" class="bd-card-action bd-card-archive" data-card-archive="${esc(k.id)}" aria-label="${esc(k.t)} ${k.archived?'wiederherstellen':'archivieren'}" title="${k.archived?'Wiederherstellen':'Archivieren'}">${k.archived?'↶':`<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 9h16v12H4zM3 4h18v5H3zM9 13h6"/></svg>`}</button>
+    <button type="button" class="bd-card-action bd-card-archive" data-card-archive="${esc(k.id)}" aria-label="${esc(k.t)} ${k.archived?'wiederherstellen':'archivieren'}" title="${k.archived?'Wiederherstellen':'Archivieren'}">${k.archived?'↶':bdArchiveIcon}</button>
     <button type="button" class="bd-card-action bd-card-delete" data-card-delete="${esc(k.id)}" aria-label="${esc(k.t)} löschen" title="Karte löschen">×</button></div>`;
 }
 function openBdMoveMenu(event,row){
@@ -2184,7 +2187,7 @@ function viewBoard(){
     </div></div>
   <div class="bd-scroll"><div class="bd" id="bd">${board.cols.map(c=>{const cards=active.filter(k=>k.col===c.id),vis=cards.filter(bdVisible);
     return `<section class="bd-col" data-col="${c.id}" aria-label="Spalte ${esc(c.n)}">
-      <div class="bd-col-h" draggable="true" title="Spalte zum Verschieben ziehen"><b>${esc(c.n)}${c.done?' <span class="pill good" style="font-size:10px;padding:0 6px">fertig</span>':''}</b><span style="display:flex;gap:4px;align-items:center"><span class="bd-count">${vis.length}${vis.length!==cards.length?' / '+cards.length:''}</span><button class="tl-edit" data-coled="${c.id}" aria-label="Spalte ${esc(c.n)} bearbeiten" title="Spalte bearbeiten">✎</button></span></div>
+      <div class="bd-col-h" draggable="true" title="Spalte zum Verschieben ziehen"><b>${esc(c.n)}${c.done?' <span class="pill good" style="font-size:10px;padding:0 6px">fertig</span>':''}</b><span style="display:flex;gap:4px;align-items:center"><span class="bd-count">${vis.length}${vis.length!==cards.length?' / '+cards.length:''}</span><button class="tl-edit" data-coled="${c.id}" aria-label="Spalte ${esc(c.n)} bearbeiten" title="Spalte bearbeiten">✎</button><button type="button" class="tl-edit bd-col-archive" data-col-archive="${c.id}" ${cards.length?'':'disabled'} aria-label="Alle Karten in ${esc(c.n)} archivieren" title="Alle Karten archivieren">${bdArchiveIcon}</button></span></div>
       <div class="bd-list" data-list="${c.id}">${vis.map((card,i)=>{
         const gap=i===0?'':bdQuick===c.id&&bdQuickBefore===card.id?quickForm(c.id):
           `<button type="button" class="bd-insert" data-qa="${c.id}" data-before="${esc(card.id)}" aria-label="Karte vor ${esc(card.t)} hinzufügen" title="Karte hier hinzufügen"><span aria-hidden="true">+</span></button>`;
@@ -2209,6 +2212,17 @@ function viewBoard(){
   $('#bdAddCard').onclick=()=>openCard(null,board.cols[0]&&board.cols[0].id);
   $('#bdSet').onclick=()=>{bdForm={mode:'set',people:JSON.parse(JSON.stringify(board.people)),cos:JSON.parse(JSON.stringify(board.cos))};renderBdForm()};
   $('#bdAddCol').onclick=()=>{bdForm={mode:'col',id:null,n:'',done:false};renderBdForm()};
+  $$('[data-col-archive]').forEach(button=>button.onclick=()=>{
+    const col=board.cols.find(c=>c.id===button.dataset.colArchive);
+    const cards=board.cards.filter(card=>card.col===col.id&&!card.archived);
+    if(!cards.length||!window.confirm(`${cards.length} Karte(n) aus „${col.n}“ archivieren?`))return;
+    const pageScroll=window.scrollY;
+    cards.forEach(card=>{card.archived=true;});
+    saveBoard(cards.length===1?'Karte archiviert':`${cards.length} Karten archiviert`);
+    viewBoard();
+    window.scrollTo({top:pageScroll,behavior:'instant'});
+    $(`[data-coled="${col.id}"]`)?.focus({preventScroll:true});
+  });
   $$('[data-coled]').forEach(b=>b.onclick=()=>{const c=board.cols.find(x=>x.id===b.dataset.coled);bdForm={mode:'col',id:c.id,n:c.n,done:!!c.done};renderBdForm()});
   $$('[data-qa]').forEach(b=>b.onclick=()=>{
     bdQuick=b.dataset.qa;
