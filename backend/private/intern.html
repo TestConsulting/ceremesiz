@@ -2340,6 +2340,19 @@ function bdMove(id,colId,beforeId){
   board.cards.splice(j,0,k);saveBoard();
   if(was!==colId){const c=board.cols.find(x=>x.id===colId);toast('Verschoben nach „'+c.n+'“')}
 }
+function bdDeleteColumn(id){
+  const remaining=board.cols.filter(col=>col.id!==id);
+  if(!remaining.length||remaining.length===board.cols.length||board.cards.some(card=>card.col===id&&!card.archived))return;
+  for(const card of board.cards){
+    if(card.col!==id)continue;
+    card.completed=bdDone(card);
+    card.col=remaining[0].id;
+  }
+  board.cols=remaining;
+  saveBoard('Spalte gelöscht');
+  bdForm=null;
+  viewBoard();
+}
 function bdDeleteCard(id){
   board.cards=board.cards.filter(k=>k.id!==id);
   saveBoard('Karte gelöscht');bdForm=null;viewBoard();
@@ -2447,10 +2460,13 @@ function renderBdForm(){
   const setRows=(kind,list,lbl)=>`<div class="fgrp full"><h3>${lbl}</h3></div>${list.map((x,i)=>`<div class="bd-set-row full"><span class="bd-dot ${kind==='cos'?'sq':''}" style="background:${x.img?'var(--surface)':x.c}">${x.img?`<img src="${x.img}" alt="">`:kind==='people'?esc(iniOf(x.n)):''}</span><div class="inp"><input data-sn="${kind}" data-i="${i}" value="${esc(x.n)}" aria-label="${kind==='people'?'Name':'Firma'} ${i+1}" placeholder="${kind==='people'?'Vor- und Nachname':'Firmenname (optional, wenn Logo)'}"></div><span class="bd-img-act">${swatch(kind,i,x.c)}<span class="actions" style="gap:4px"><label class="btn sm ghost file-btn" title="${kind==='people'?'Foto':'Logo'} hochladen">${x.img?'Ändern':kind==='people'?'Foto':'Logo'}<input type="file" accept="image/*" data-simg="${kind}" data-i="${i}"></label>${x.img?`<button type="button" class="btn sm ghost" data-simgrm="${kind}" data-i="${i}">Bild entfernen</button>`:''}</span></span>${x._c?`<span class="actions" style="align-items:center"><button type="button" class="btn sm" data-srmok="${kind}" data-i="${i}">Löschen</button><button type="button" class="btn sm ghost" data-srmno="${kind}" data-i="${i}">Nein</button></span>`:`<button type="button" class="btn sm ghost" data-srm="${kind}" data-i="${i}" aria-label="Entfernen" title="Entfernen">✕</button>`}</div>${x._c?`<p class="full muted" style="font-size:12px;margin:-4px 0 0">${bdUse(kind,x.id)} Karte(n) verlieren diese Zuordnung.</p>`:''}`).join('')}<button type="button" class="btn sm full" data-sadd="${kind}" style="justify-self:start">+ ${kind==='people'?'Person':'Firma'}</button>`;
   if(f.mode==='set'){
     body=setRows('people',f.people,'Personen')+setRows('cos',f.cos,'Firmen')+`<div class="actions full" style="justify-content:flex-end"><button type="button" class="btn ghost" id="bdCancel">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></div>`}
-  else if(f.mode==='col'){const n=f.id?board.cards.filter(k=>k.col===f.id).length:0;
+  else if(f.mode==='col'){const active=board.cards.some(k=>k.col===f.id&&!k.archived);
+    const remaining=board.cols.find(c=>c.id!==f.id);
+    const hasArchived=board.cards.some(k=>k.col===f.id&&k.archived);
     body=`<div class="field full is-req"><label for="bc_n">Name der Spalte<span class="req">*</span></label><div class="inp"><input id="bc_n" value="${esc(f.n)}" placeholder="z. B. Review"></div></div>
       <div class="field full"><label class="switch"><input type="checkbox" id="bc_d" ${f.done?'checked':''}> Karten in dieser Spalte gelten als erledigt</label></div>
-      <div class="actions full" style="justify-content:space-between;align-items:center">${delBtn('Spalte',n===0&&board.cols.length>1,n?'Erst alle Karten verschieben':'Letzte Spalte')}<span class="actions"><button type="button" class="btn ghost" id="bdCancel">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></span></div>`}
+      ${f.id&&!active&&remaining&&hasArchived?`<p class="full muted" style="margin:0">Archivierte Karten bleiben im Archiv. Beim Wiederherstellen erscheinen sie in „${esc(remaining.n)}“.</p>`: ''}
+      <div class="actions full" style="justify-content:space-between;align-items:center">${delBtn('Spalte',!active&&!!remaining,active?'Erst aktive Karten verschieben oder archivieren':'Letzte Spalte')}<span class="actions"><button type="button" class="btn ghost" id="bdCancel">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></span></div>`}
   else{
     body=`<div class="field full is-req"><label for="bk_t">Titel<span class="req">*</span></label><div class="inp"><input id="bk_t" value="${esc(f.t)}"></div></div>
       <section class="field full bd-description" aria-labelledby="bdDescriptionTitle">
@@ -2493,7 +2509,7 @@ ${esc(f.d||'')}</textarea>
   $('#bdX').onclick=close;$('#bdCancel').onclick=close;$('#bdOv').onclick=e=>{if(e.target.id==='bdOv')close()};
   const d=$('#bdDel');if(d)d.onclick=()=>{read();f._c=true;renderBdForm()};
   const dn=$('#bdDelNo');if(dn)dn.onclick=()=>{read();f._c=false;renderBdForm()};
-  const dk=$('#bdDelOk');if(dk)dk.onclick=()=>{if(f.mode!=='col')return bdDeleteCard(f.id);board.cols=board.cols.filter(c=>c.id!==f.id);saveBoard('Spalte gelöscht');bdForm=null;viewBoard()};
+  const dk=$('#bdDelOk');if(dk)dk.onclick=()=>{if(f.mode==='col')bdDeleteColumn(f.id);else bdDeleteCard(f.id)};
   $$('[data-simg]').forEach(inp=>inp.onchange=()=>{const file=inp.files[0];if(!file)return;read();readImg(file,inp.dataset.simg==='people'?160:320,u=>{f[inp.dataset.simg][+inp.dataset.i].img=u;renderBdForm()})});
   $$('[data-simgrm]').forEach(b=>b.onclick=()=>{read();delete f[b.dataset.simgrm][+b.dataset.i].img;renderBdForm()});
   $$('[data-sw]').forEach(b=>b.onclick=()=>{read();f[b.dataset.sw][+b.dataset.i].c=b.dataset.c;renderBdForm()});
