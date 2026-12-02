@@ -19,7 +19,7 @@ function validate(b){
   const cols=new Set(b.cols.map(c=>c.id)), people=new Set(b.people.map(p=>p.id)), companies=new Set(b.cos.map(c=>c.id));
   return set(b.cards,2500,k=>cols.has(k.col)&&text(k.t,500)&&k.t.trim()&&text(k.d,20000)&&
     (k.co===''||companies.has(k.co))&&Array.isArray(k.who)&&k.who.every(w=>people.has(w))&&k.who.length<=people.size&&
-    typeof k.due==='string'&&(!k.due||/^\d{4}-\d{2}-\d{2}$/.test(k.due))&&['hoch','mittel','niedrig'].includes(k.prio)&&
+    typeof k.due==='string'&&(!k.due||/^\d{4}-\d{2}-\d{2}$/.test(k.due))&&['kritisch','hoch','mittel','niedrig'].includes(k.prio)&&
     flag(k.demo)&&[undefined,true,false].includes(k.completed)&&[undefined,true,false].includes(k.archived)&&Array.isArray(k.cl)&&k.cl.length<=200&&k.cl.every(c=>c&&text(c.t,1000)&&flag(c.ok)));
 }
 function createTaskBoard(db,allowedOrigins){

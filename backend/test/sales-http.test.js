@@ -91,6 +91,7 @@ test('Angemeldete Konten teilen sich Vertrieb und Aufgabenboard', async () => {
     assert.deepEqual(await readBoard(other),{revision:1,board});
     const updated=structuredClone(board);
     updated.cards[0].t='Von anderem Konto geändert';
+    updated.cards[0].prio='kritisch';
     updated.cards[0].completed=true;
     updated.cards[0].archived=true;
     const conflict=await putBoard(other,0,updated);

@@ -651,7 +651,10 @@ button.org-node:hover{box-shadow:0 0 0 2px var(--co)}
 .bd-card.done b{text-decoration:line-through;color:var(--muted)}
 .bd-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .bd-tag{font-size:10.5px;font-weight:700;color:var(--co);background:var(--field);border-radius:4px;padding:1px 6px}
-.bd-prio{width:8px;height:8px;border-radius:50%;flex:none}
+.bd-prio{display:inline-flex;align-items:center;gap:4px;padding:1px 6px;border-radius:4px;background:var(--field);color:var(--priority);font-size:10.5px;font-weight:700}
+.bd-prio.kritisch{background:var(--bad-soft)}
+.bd-card.critical,.bd-card.critical:hover{border-color:var(--bad)}
+.bd-card.critical:focus-visible{outline:2px solid var(--bad);outline-offset:2px}
 .bd-due{font-family:var(--f-mono);font-size:11px;padding:1px 6px;border-radius:4px;background:var(--field);color:var(--muted)}
 .bd-due.soon{background:var(--warn-soft);color:var(--warn)}
 .bd-due.late{background:var(--bad-soft);color:var(--bad)}
@@ -2038,7 +2041,7 @@ const BD_COLORS=['#00873a','#2b5c9e','#a0702a','#cc6a22','#6b5aa6','#2a8a8a','#b
 const BD_PEOPLE_SEED=[{id:'taner',n:'Taner Ceremesiz',c:'#00873a'},{id:'soner',n:'Soner Ceremesiz',c:'#2b5c9e'},{id:'meltem',n:'Meltem Aydin',c:'#cc6a22'}];
 const BD_COS_SEED=[{id:'holding',n:'Holding',c:'#00873a'},{id:'tc',n:'TestConsulting',c:'#2b5c9e'},{id:'immo',n:'AC Immo',c:'#a0702a'},{id:'ppt',n:'ProPersonalTeam',c:'#cc6a22'}];
 const iniOf=n=>String(n||'?').trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase()||'?';
-const BD_PRIO={hoch:['Hoch','var(--bad)'],mittel:['Mittel','var(--warn)'],niedrig:['Niedrig','var(--muted)']};
+const BD_PRIO={kritisch:['Kritisch','var(--bad)'],hoch:['Hoch','var(--bad)'],mittel:['Mittel','var(--warn)'],niedrig:['Niedrig','var(--muted)']};
 const BD_SEED={cols:[{id:'c1',n:'Offen'},{id:'c2',n:'In Arbeit'},{id:'c3',n:'Warten auf Rückmeldung'},{id:'c4',n:'Erledigt',done:1}],cards:[],people:BD_PEOPLE_SEED,cos:BD_COS_SEED};
 const legacyBoard=store.get('ch_board_v1',null);
 let confirmedBoard=BOOT.taskBoard||{revision:0,board:null};
@@ -2138,9 +2141,9 @@ function bdVisible(k){
 const bdArchiveIcon="<svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M4 9h16v12H4zM3 4h18v5H3zM9 13h6\"/></svg>";
 function bdCardHTML(k){
   const done=bdDone(k),dc=bdDueCls(k),okN=k.cl.filter(x=>x.ok).length,p=BD_PRIO[k.prio]||BD_PRIO.mittel,co=bdCo(k.co);
-  return `<div class="bd-card-row" data-card-row="${esc(k.id)}"><button type="button" class="bd-card ${done?'done':''}" draggable="${!k.archived}" data-card="${esc(k.id)}" style="--co:${co?co.c:'var(--line)'}" aria-label="${esc(k.t)} öffnen">
+  return `<div class="bd-card-row" data-card-row="${esc(k.id)}"><button type="button" class="bd-card ${done?'done':''} ${k.prio==='kritisch'?'critical':''}" draggable="${!k.archived}" data-card="${esc(k.id)}" style="--co:${co?co.c:'var(--line)'}" aria-label="${esc(k.t)} öffnen">
     <b>${esc(k.t)}</b>
-    <div class="bd-meta">${co?`<span class="bd-tag ${co.img?'logo':''}" title="${esc(coLbl(co))}">${coFace(co,16)}</span>`:''}<span class="bd-prio" style="background:${p[1]}" title="Priorität ${p[0]}"></span>
+    <div class="bd-meta">${co?`<span class="bd-tag ${co.img?'logo':''}" title="${esc(coLbl(co))}">${coFace(co,16)}</span>`:''}<span class="bd-prio ${k.prio==='kritisch'?'kritisch':''}" style="--priority:${p[1]}" aria-label="Priorität ${p[0]}">${k.prio==='kritisch'?'<span aria-hidden="true">⚠</span>':''}${p[0]}</span>
       ${k.due?`<span class="bd-due ${dc}" title="Fällig">${dc==='late'?'überfällig · ':''}${esc(bdDueDate(k.due))}</span>`:''}
       ${k.cl.length?`<span class="bd-cl ${okN===k.cl.length?'full':''}">☑ ${okN}/${k.cl.length}</span>`:''}
       ${k.demo?'<span class="bd-cl">Beispiel</span>':''}
