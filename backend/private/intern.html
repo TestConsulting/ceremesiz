@@ -648,7 +648,8 @@ button.org-node:hover{box-shadow:0 0 0 2px var(--co)}
 .bd-description-text a{text-decoration:underline}
 .bd-description-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .bd-description-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
-.bd-description-editor textarea{display:block;width:100%;min-height:12rem;padding:12px;resize:vertical;text-align:left;line-height:1.55}
+.bd-description-input{min-height:12rem;padding:12px;outline:none}
+.bd-description-input:empty::before{content:attr(data-placeholder);color:var(--muted);pointer-events:none}
 .bd-description [hidden]{display:none}
 .bd-attachment-list{margin:0;padding:0;list-style:none;display:grid;gap:5px}
 .bd-attachment-list li{display:flex;align-items:center;flex-wrap:wrap;gap:8px;overflow-wrap:anywhere}
@@ -2141,7 +2142,7 @@ function bdVisible(k){
   if(bdF.co!=='alle'&&k.co!==bdF.co)return false;
   if(bdF.who!=='alle'&&!k.who.includes(bdF.who))return false;
   if(bdF.due&&!bdOpenDue().includes(k))return false;
-  if(bdF.q){const q=bdF.q.toLowerCase();if(!(k.t+' '+(k.d||'')).toLowerCase().includes(q))return false}
+  if(bdF.q){const q=bdF.q.toLowerCase();if(!(k.t+' '+bdDescriptionPlainText(k.d)).toLowerCase().includes(q))return false}
   return true;
 }
 const bdArchiveIcon="<svg aria-hidden=\"true\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linejoin=\"round\"><path d=\"M4 9h16v12H4zM3 4h18v5H3zM9 13h6\"/></svg>";
@@ -2461,9 +2462,53 @@ function mountBdAttachments(form){
   draw();
   if(!state.files&&!state.error&&!state.busy)void run(async()=>{state.files=await (await request(url)).json();});
 }
-const bdFormats=[['Fett','B','**','**'],['Kursiv','I','*','*'],['Durchgestrichen','S','~~','~~'],['Überschrift','H','## ',''],['Aufzählung','•','- ',''],['Nummerierte Liste','1.','1. ',''],['Zitat','❞','> ',''],['Code','&lt;/&gt;','`','`'],['Link','Link','[','](https://)']];
-function bdDescriptionHtml(value){
-  if(!value?.trim())return 'Noch keine Beschreibung';
+const bdFormats=[
+  ['Fett','<strong>B</strong>','bold'],['Kursiv','<em>I</em>','italic'],
+  ['Durchgestrichen','<s>S</s>','strikeThrough'],['Überschrift','H','formatBlock','h4'],
+  ['Aufzählung','•','insertUnorderedList'],['Nummerierte Liste','1.','insertOrderedList'],
+  ['Zitat','❞','formatBlock','blockquote'],['Codeblock','&lt;/&gt;','formatBlock','pre'],
+  ['Link','Link','createLink'],
+];
+const BD_RICH_PREFIX='astra-rich:1\n';
+const BD_DESCRIPTION_TAGS=new Set(['A','B','BLOCKQUOTE','BR','CODE','DEL','DIV','EM','H3','H4','H5','I','LI','OL','P','PRE','S','STRIKE','STRONG','UL']);
+function bdDescriptionUrl(value){
+  try{
+    const url=new URL(value);
+    return ['https:','http:'].includes(url.protocol)?url.href:'';
+  }catch{return '';}
+}
+function bdCleanDescription(html){
+  const source=document.createElement('template'), result=document.createElement('div');
+  source.innerHTML=html;
+  function copy(parent,children){
+    for(const node of children){
+      if(node.nodeType===Node.TEXT_NODE){parent.append(node.textContent);continue;}
+      if(node.nodeType!==Node.ELEMENT_NODE)continue;
+      if(!BD_DESCRIPTION_TAGS.has(node.tagName)){copy(parent,node.childNodes);continue;}
+      const clean=document.createElement(node.tagName.toLowerCase());
+      if(node.tagName==='A'){
+        const url=bdDescriptionUrl(node.getAttribute('href'));
+        if(!url){copy(parent,node.childNodes);continue;}
+        clean.href=url;
+        clean.target='_blank';
+        clean.rel='noopener noreferrer';
+      }
+      copy(clean,node.childNodes);
+      parent.append(clean);
+    }
+  }
+  copy(result,source.content.childNodes);
+  return result.innerHTML;
+}
+function bdDescriptionPlainText(value){
+  if(!value?.startsWith(BD_RICH_PREFIX))return value||'';
+  const parsed=document.createElement('template');
+  parsed.innerHTML=bdDescriptionHtml(value);
+  return parsed.content.textContent;
+}
+function bdDescriptionHtml(value,placeholder='Noch keine Beschreibung'){
+  if(!value?.trim())return placeholder;
+  if(value.startsWith(BD_RICH_PREFIX))return bdCleanDescription(value.slice(BD_RICH_PREFIX.length));
   const inline=line=>esc(line).replace(/(\*\*\*|\*\*|\*|~~|`)([^\n]+?)\1|\[([^\]]+)\]\((https?:\/\/[^\s()]+)\)/g,(_,mark,body,label,url)=>{
     if(url)return '<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+label+'</a>';
     const tags={'***':['strong','em'],'**':['strong'],'*':['em'],'~~':['del'],'`':['code']}[mark];
@@ -2482,15 +2527,25 @@ function bdDescriptionHtml(value){
   return html+(list?'</'+list+'>':'');
 }
 function bdApplyFormat(input,index){
-  const [label,,before,after]=bdFormats[index];
-  let start=input.selectionStart,end=input.selectionEnd;
-  if(!after)start=start===0?0:input.value.lastIndexOf('\n',start-1)+1;
-  const text=input.value.slice(start,end);
-  const replacement=after?before+(text||label)+after:text.split('\n').map((line,i)=>(index===5?(i+1)+'. ':before)+line).join('\n');
-  if(input.value.length-end+start+replacement.length>input.maxLength)return;
-  input.setRangeText(replacement,start,end,'end');
-  if(after)input.setSelectionRange(index===8?start+replacement.length-1:start+before.length,start+replacement.length-after.length+(index===8?after.length-1:0));
-  input.focus();
+  const selection=window.getSelection();
+  if(!selection.rangeCount||!input.contains(selection.getRangeAt(0).commonAncestorContainer))input.focus();
+  if(!selection.rangeCount||!input.contains(selection.getRangeAt(0).commonAncestorContainer))return;
+  const [,,command,argument]=bdFormats[index];
+  if(command==='createLink'){
+    const range=selection.getRangeAt(0).cloneRange();
+    const url=bdDescriptionUrl(window.prompt('Link-Adresse eingeben','https://'));
+    if(!url)return;
+    input.focus();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    if(range.collapsed){
+      document.execCommand('insertHTML',false,'<a href="'+esc(url)+'">'+esc(url)+'</a>');
+    }else document.execCommand(command,false,url);
+  }else{
+    document.execCommand('styleWithCSS',false,false);
+    document.execCommand(command,false,argument);
+  }
+  input.dispatchEvent(new Event('input'));
 }
 function renderBdForm(){
   const w=$('#bdFormWrap');if(!w)return;const f=bdForm;if(!f){w.innerHTML='';return}
@@ -2517,8 +2572,9 @@ function renderBdForm(){
         <div class="bd-description-text ${f.d?.trim()?'':'muted'}" id="bdDescriptionText" ${f.id?'':'hidden'}>${bdDescriptionHtml(f.d)}</div>
         <div class="inp bd-description-editor" id="bdDescriptionEditor" ${f.id?'hidden':''}>
           <div class="bd-description-toolbar" role="group" aria-label="Beschreibung formatieren">${bdFormats.map(([label,icon],i)=>`<button type="button" class="btn sm ghost" data-bd-format="${i}" title="${label}" aria-label="${label}">${icon}</button>`).join('')}</div>
-          <textarea id="bk_d" rows="8" maxlength="20000" aria-labelledby="bdDescriptionTitle">
-${esc(f.d||'')}</textarea>
+          <div class="bd-description-text bd-description-input" id="bk_d" contenteditable="true"
+            role="textbox" aria-multiline="true" aria-labelledby="bdDescriptionTitle"
+            data-placeholder="Beschreibung hinzufügen …">${bdDescriptionHtml(f.d,'')}</div>
         </div>
       </section>
       <div class="field full" id="bdAttachments"><label>Anhänge</label>
@@ -2541,9 +2597,14 @@ ${esc(f.d||'')}</textarea>
       <div class="actions full" style="justify-content:space-between;align-items:center">${delBtn('Karte',true,'')}<span class="actions"><button type="button" class="btn ghost" id="bdCancel">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></span></div>`}
   w.innerHTML=`<div class="overlay" id="bdOv"><div class="panel tl-modal" style="width:min(620px,100%)" role="dialog" aria-modal="true" aria-labelledby="bdT"><div class="panel-h"><h2 id="bdT">${f.mode==='set'?'Personen &amp; Firmen':f.mode==='col'?(f.id?'Spalte bearbeiten':'Neue Spalte'):(f.id?'Karte bearbeiten':'Neue Karte')}</h2><button type="button" class="btn sm ghost" id="bdX" aria-label="Schließen">✕</button></div>
     <form id="bdF" class="tl-form" style="border-top:0;padding-top:0">${body}</form></div></div>`;
+  const description=$('#bk_d');
+  let descriptionChanged=false;
+  const descriptionValue=()=>descriptionChanged
+    ?(description.textContent.trim()?BD_RICH_PREFIX+bdCleanDescription(description.innerHTML):'')
+    :f.d||'';
   const read=()=>{if(f.mode==='set'){$$('[data-sn]').forEach(i=>f[i.dataset.sn][+i.dataset.i].n=i.value);return}
     if(f.mode==='col'){f.n=$('#bc_n').value;f.done=$('#bc_d').checked;return}
-    f.t=$('#bk_t').value;f.d=$('#bk_d').value;f.col=$('#bk_col').value;f.co=$('#bk_co').value;f.prio=$('#bk_p').value;f.due=$('#bk_due').value;
+    f.t=$('#bk_t').value;f.d=descriptionValue();f.col=$('#bk_col').value;f.co=$('#bk_co').value;f.prio=$('#bk_p').value;f.due=$('#bk_due').value;
     f.who=$$('[data-who]').filter(i=>i.checked).map(i=>i.dataset.who);
     $$('[data-clt]').forEach(i=>f.cl[+i.dataset.clt].t=i.value);$$('[data-clok]').forEach(i=>f.cl[+i.dataset.clok].ok=i.checked?1:0)};
   const close=()=>{bdForm=null;renderBdForm()};
@@ -2561,7 +2622,10 @@ ${esc(f.d||'')}</textarea>
   $$('[data-pick]').forEach(b=>b.onclick=()=>{$('#bk_co').value=b.dataset.pick;$$('[data-pick]').forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-checked',on)})});
   const ca=$('#bkClAdd');if(ca)ca.onclick=()=>{read();f.cl.push({t:'',ok:0});renderBdForm();const l=$$('[data-clt]');l[l.length-1].focus()};
   $$('[data-clrm]').forEach(b=>b.onclick=()=>{read();f.cl.splice(+b.dataset.clrm,1);renderBdForm()});
-  $('#bdF').onsubmit=async e=>{e.preventDefault();read();
+  $('#bdF').onsubmit=async e=>{
+    e.preventDefault();
+    if(description&&descriptionValue().length>20000){toast('Die Beschreibung ist zu lang. Bitte kürze sie vor dem Speichern.');return;}
+    read();
     if(f.mode==='set'){const clean=l=>l.filter(x=>x.n.trim()||x.img).map(x=>({id:x.id,n:x.n.trim(),c:x.c,...(x.img?{img:x.img}:{})}));
       board.people=clean(f.people);board.cos=clean(f.cos);const pIds=board.people.map(p=>p.id),cIds=board.cos.map(c=>c.id);
       board.cards.forEach(k=>{k.who=k.who.filter(id=>pIds.includes(id));if(k.co&&!cIds.includes(k.co))k.co=''});
@@ -2578,14 +2642,24 @@ ${esc(f.d||'')}</textarea>
     const saved=saveBoard('Karte gespeichert');bdForm=null;viewBoard();
     if(isNew&&await saved&&boardActive()&&!bdForm)openCard(k.id);
   };
-  $$('[data-bd-format]').forEach(button=>button.onclick=()=>bdApplyFormat($('#bk_d'),Number(button.dataset.bdFormat)));
-  const description=$('#bk_d');
-  if(description)description.onkeydown=event=>{
-    const key=event.key.toLowerCase();
-    if(!(event.ctrlKey||event.metaKey)||!['b','i'].includes(key))return;
-    event.preventDefault();
-    bdApplyFormat(description,key==='b'?0:1);
-  };
+  $$('[data-bd-format]').forEach(button=>{
+    button.onmousedown=event=>event.preventDefault();
+    button.onclick=()=>bdApplyFormat(description,Number(button.dataset.bdFormat));
+  });
+  if(description){
+    description.oninput=()=>{descriptionChanged=true;};
+    description.onpaste=event=>{
+      event.preventDefault();
+      document.execCommand('insertText',false,event.clipboardData.getData('text/plain'));
+    };
+    description.ondrop=event=>event.preventDefault();
+    description.onkeydown=event=>{
+      const key=event.key.toLowerCase();
+      if(!(event.ctrlKey||event.metaKey)||!['b','i'].includes(key))return;
+      event.preventDefault();
+      bdApplyFormat(description,key==='b'?0:1);
+    };
+  }
   const editDescription=$('#bdEditDescription');
   if(editDescription)editDescription.onclick=()=>{
     const preview=$('#bdDescriptionText'),editor=$('#bdDescriptionEditor'),input=$('#bk_d');
@@ -2595,8 +2669,9 @@ ${esc(f.d||'')}</textarea>
     editDescription.setAttribute('aria-expanded',String(showEditor));
     editDescription.textContent=showEditor?'Vorschau':'Bearbeiten';
     if(showEditor){input.focus();return;}
-    preview.innerHTML=bdDescriptionHtml(input.value);
-    preview.classList.toggle('muted',!input.value.trim());
+    const value=descriptionValue();
+    preview.innerHTML=bdDescriptionHtml(value);
+    preview.classList.toggle('muted',!value.trim());
   };
   if(f.mode==='card')mountBdAttachments(f);
   const first=$('#bdF input');if(first)first.focus();
