@@ -640,6 +640,9 @@ button.org-node:hover{box-shadow:0 0 0 2px var(--co)}
 .bd-attachment-drop{display:grid;gap:8px;padding:14px;border:2px dashed var(--line);border-radius:8px;background:var(--field)}
 .bd-attachment-drop.is-over{border-color:var(--good);background:var(--good-soft)}
 .bd-attachment-drop input{max-width:100%}
+.bd-description-toolbar{display:flex;flex-wrap:wrap;gap:4px;padding:8px 8px 0}
+.bd-description-text :is(ul,ol,blockquote){margin:4px 0;padding-left:22px}
+.bd-description-text a{text-decoration:underline}
 .bd-description-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .bd-description-text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
 .bd-description-editor textarea{display:block;min-height:12rem;resize:vertical;field-sizing:content}
@@ -2455,6 +2458,37 @@ function mountBdAttachments(form){
   draw();
   if(!state.files&&!state.error&&!state.busy)void run(async()=>{state.files=await (await request(url)).json();});
 }
+const bdFormats=[['Fett','B','**','**'],['Kursiv','I','*','*'],['Durchgestrichen','S','~~','~~'],['Überschrift','H','## ',''],['Aufzählung','•','- ',''],['Nummerierte Liste','1.','1. ',''],['Zitat','❞','> ',''],['Code','&lt;/&gt;','`','`'],['Link','Link','[','](https://)']];
+function bdDescriptionHtml(value){
+  if(!value?.trim())return 'Noch keine Beschreibung';
+  const inline=line=>esc(line).replace(/(\*\*\*|\*\*|\*|~~|`)([^\n]+?)\1|\[([^\]]+)\]\((https?:\/\/[^\s()]+)\)/g,(_,mark,body,label,url)=>{
+    if(url)return '<a href="'+url+'" target="_blank" rel="noopener noreferrer">'+label+'</a>';
+    const tags={'***':['strong','em'],'**':['strong'],'*':['em'],'~~':['del'],'`':['code']}[mark];
+    return tags.map(tag=>'<'+tag+'>').join('')+body+tags.reverse().map(tag=>'</'+tag+'>').join('');
+  });
+  let html='',list='';
+  for(const line of value.split(/\r?\n/)){
+    const item=line.match(/^(?:([-*])|(\d+)\.) (.+)$/);
+    const kind=item?(item[1]?'ul':'ol'):'';
+    if(kind!==list){if(list)html+='</'+list+'>';if(kind)html+='<'+kind+'>';list=kind;}
+    if(item){html+='<li>'+inline(item[3])+'</li>';continue;}
+    const block=line.match(/^(#{1,3}|>) (.+)$/);
+    const tag=block?(block[1]==='>'?'blockquote':'h'+(block[1].length+2)):'div';
+    html+='<'+tag+'>'+(line?inline(block?block[2]:line):'<br>')+'</'+tag+'>';
+  }
+  return html+(list?'</'+list+'>':'');
+}
+function bdApplyFormat(input,index){
+  const [label,,before,after]=bdFormats[index];
+  let start=input.selectionStart,end=input.selectionEnd;
+  if(!after)start=start===0?0:input.value.lastIndexOf('\n',start-1)+1;
+  const text=input.value.slice(start,end);
+  const replacement=after?before+(text||label)+after:text.split('\n').map((line,i)=>(index===5?(i+1)+'. ':before)+line).join('\n');
+  if(input.value.length-end+start+replacement.length>input.maxLength)return;
+  input.setRangeText(replacement,start,end,'end');
+  if(after)input.setSelectionRange(index===8?start+replacement.length-1:start+before.length,start+replacement.length-after.length+(index===8?after.length-1:0));
+  input.focus();
+}
 function renderBdForm(){
   const w=$('#bdFormWrap');if(!w)return;const f=bdForm;if(!f){w.innerHTML='';return}
   const delBtn=(lbl,can,why)=>f.id?(f._c?`<span class="actions" style="align-items:center"><span style="font-size:12.5px;color:var(--bad)">${lbl} löschen?</span><button type="button" class="btn sm" id="bdDelOk">Ja</button><button type="button" class="btn sm ghost" id="bdDelNo">Nein</button></span>`:`<button type="button" class="btn ghost" id="bdDel" style="color:var(--bad)" ${can?'':`disabled title="${why}"`}>Löschen</button>`):'<span></span>';
@@ -2477,8 +2511,9 @@ function renderBdForm(){
           <h3 id="bdDescriptionTitle" style="margin:0">Beschreibung</h3>
           ${f.id?'<button type="button" class="btn sm ghost" id="bdEditDescription" aria-controls="bdDescriptionEditor" aria-expanded="false">Bearbeiten</button>':''}
         </div>
-        <div class="bd-description-text ${f.d?.trim()?'':'muted'}" id="bdDescriptionText" ${f.id?'':'hidden'}>${f.d?.trim()?esc(f.d):'Noch keine Beschreibung'}</div>
+        <div class="bd-description-text ${f.d?.trim()?'':'muted'}" id="bdDescriptionText" ${f.id?'':'hidden'}>${bdDescriptionHtml(f.d)}</div>
         <div class="inp bd-description-editor" id="bdDescriptionEditor" ${f.id?'hidden':''}>
+          <div class="bd-description-toolbar" role="group" aria-label="Beschreibung formatieren">${bdFormats.map(([label,icon],i)=>`<button type="button" class="btn sm ghost" data-bd-format="${i}" title="${label}" aria-label="${label}">${icon}</button>`).join('')}</div>
           <textarea id="bk_d" rows="8" maxlength="20000" aria-labelledby="bdDescriptionTitle">
 ${esc(f.d||'')}</textarea>
         </div>
@@ -2540,6 +2575,14 @@ ${esc(f.d||'')}</textarea>
     const saved=saveBoard('Karte gespeichert');bdForm=null;viewBoard();
     if(isNew&&await saved&&boardActive()&&!bdForm)openCard(k.id);
   };
+  $$('[data-bd-format]').forEach(button=>button.onclick=()=>bdApplyFormat($('#bk_d'),Number(button.dataset.bdFormat)));
+  const description=$('#bk_d');
+  if(description)description.onkeydown=event=>{
+    const key=event.key.toLowerCase();
+    if(!(event.ctrlKey||event.metaKey)||!['b','i'].includes(key))return;
+    event.preventDefault();
+    bdApplyFormat(description,key==='b'?0:1);
+  };
   const editDescription=$('#bdEditDescription');
   if(editDescription)editDescription.onclick=()=>{
     const preview=$('#bdDescriptionText'),editor=$('#bdDescriptionEditor'),input=$('#bk_d');
@@ -2549,7 +2592,7 @@ ${esc(f.d||'')}</textarea>
     editDescription.setAttribute('aria-expanded',String(showEditor));
     editDescription.textContent=showEditor?'Vorschau':'Bearbeiten';
     if(showEditor){input.focus();return;}
-    preview.textContent=input.value.trim()?input.value:'Noch keine Beschreibung';
+    preview.innerHTML=bdDescriptionHtml(input.value);
     preview.classList.toggle('muted',!input.value.trim());
   };
   if(f.mode==='card')mountBdAttachments(f);
