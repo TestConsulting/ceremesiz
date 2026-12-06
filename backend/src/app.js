@@ -76,7 +76,19 @@ function createApp(options = {}) {
   const taskBoard=require('./routes/task-board')(db,allowedOrigins);
   app.use('/api/task-board',taskBoard.router);
   app.use('/api/sales', require('./routes/sales')({ db, allowedOrigins, access:salesAccess }));
+  app.use('/api/freelancers', require('./routes/freelancers')({
+    db, allowedOrigins, secret: process.env.FREELANCER_RECORD_SECRET || secret,
+    publicUrl: process.env.FREELANCER_FORM_URL,
+  }));
   app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
+
+  app.get(['/fragebogen', '/fragebogen/', '/fragebogen/app.js'], (req, res) => {
+    res.set({
+      'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    });
+    res.sendFile(path.join(PRIVATE_DIR, req.path.endsWith('/app.js') ? 'fragebogen.js' : 'fragebogen.html'));
+  });
 
   // Öffentliche Website
   const indexFile = path.join(PUBLIC_DIR, 'index.html');
@@ -94,8 +106,8 @@ function createApp(options = {}) {
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
     res.type('html').send(html);
   });
-  app.get('/intern/sales.js', requireAuthPage, (req,res) => {
-    res.set('Cache-Control','no-store').sendFile(path.join(PRIVATE_DIR,'sales.js'));
+  app.get(['/intern/sales.js', '/intern/freelancers.js'], requireAuthPage, (req,res) => {
+    res.set('Cache-Control','no-store').sendFile(path.join(PRIVATE_DIR,path.basename(req.path)));
   });
   app.get('/intern/fibu.js', requireAuthPage, (req, res) => {
     res.set('Cache-Control', 'no-store').sendFile(path.join(PRIVATE_DIR, 'fibu.js'));

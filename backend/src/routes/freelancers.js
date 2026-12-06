@@ -1,0 +1,108 @@
+const express = require('express');
+const crypto = require('node:crypto');
+const { requireAuthApi } = require('../middleware/auth');
+const { requireCsrf, requireSameOriginJson } = require('../middleware/csrf');
+
+const DAY = 86400000;
+const fields = {
+  firstName: 100, lastName: 100, email: 254, phone: 50, company: 180,
+  street: 180, postcode: 20, city: 100, country: 100,
+  accountHolder: 180, iban: 42, taxNumber: 40,
+};
+const optional = new Set(['phone', 'company', 'taxNumber']);
+const digest = token => crypto.createHash('sha256').update(token).digest('hex');
+
+function validIban(iban) {
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban) || (iban.startsWith('DE') && !/^DE\d{20}$/.test(iban))) return false;
+  const digits = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, c => String(c.charCodeAt(0) - 55));
+  return BigInt(digits) % 97n === 1n;
+}
+
+function parseDetails(body) {
+  const result = {};
+  for (const [field, max] of Object.entries(fields)) {
+    const raw = body?.[field] ?? '';
+    if (typeof raw !== 'string' || raw.length > max || /[\x00-\x1f\x7f]/.test(raw)) return null;
+    result[field] = raw.trim();
+    if (!result[field] && !optional.has(field)) return null;
+  }
+  result.email = result.email.toLowerCase();
+  result.iban = result.iban.replace(/\s/g, '').toUpperCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result.email) && validIban(result.iban) ? result : null;
+}
+
+module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl }) {
+  const router = express.Router();
+  const sameOrigin = requireSameOriginJson(allowedOrigins);
+  const key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'freelancer-record-v1', 32));
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS freelancer_invites (
+      digest TEXT PRIMARY KEY, expires INTEGER NOT NULL, used INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS freelancer_records (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL,
+      received INTEGER NOT NULL, reviewed INTEGER, payload TEXT NOT NULL
+    );
+  `);
+  const findInvite = db.prepare('SELECT expires, used FROM freelancer_invites WHERE digest = ?');
+  const consumeInvite = db.prepare('UPDATE freelancer_invites SET used = ? WHERE digest = ? AND used IS NULL AND expires > ?');
+  const addRecord = db.prepare('INSERT INTO freelancer_records (id, name, email, received, payload) VALUES (?, ?, ?, ?, ?)');
+  const submit = db.transaction((token, details, now) => {
+    if (!consumeInvite.run(now, digest(token), now).changes) return false;
+    const id = crypto.randomUUID();
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv).setAAD(Buffer.from(id));
+    const data = Buffer.concat([cipher.update(JSON.stringify(details)), cipher.final()]);
+    const payload = Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
+    addRecord.run(id, details.firstName + ' ' + details.lastName, details.email, now, payload);
+    return true;
+  });
+  const tokenOk = token => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token);
+  const invalidInvite = (res, code = 404) => res.status(code).json({ error: 'Dieser Link ist ungültig, abgelaufen oder wurde bereits verwendet.' });
+  router.use((req, res, next) => {
+    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' });
+    next();
+  });
+  router.post('/public/check', sameOrigin, (req, res) => {
+    const invite = tokenOk(req.body?.token) && findInvite.get(digest(req.body.token));
+    if (!invite || invite.used || invite.expires <= Date.now()) return invalidInvite(res);
+    res.json({ ok: true });
+  });
+  router.post('/public/submit', sameOrigin, (req, res) => {
+    if (!tokenOk(req.body?.token)) return invalidInvite(res);
+    const details = parseDetails(req.body);
+    if (!details) return res.status(400).json({ error: 'Bitte prüfe die Pflichtfelder, die E-Mail-Adresse und die IBAN.' });
+    if (!submit(req.body.token, details, Date.now())) return invalidInvite(res, 409);
+    res.status(201).json({ ok: true });
+  });
+  router.use(requireAuthApi);
+  router.post('/invites', sameOrigin, requireCsrf, (req, res) => {
+    const token = crypto.randomBytes(32).toString('hex');
+    const now = Date.now();
+    const expires = now + 7 * DAY;
+    db.prepare('DELETE FROM freelancer_invites WHERE expires <= ? OR used IS NOT NULL').run(now);
+    db.prepare('INSERT INTO freelancer_invites (digest, expires) VALUES (?, ?)').run(digest(token), expires);
+    const url = new URL(publicUrl || '/fragebogen', `${req.protocol}://${req.get('host')}`);
+    url.hash = token;
+    res.status(201).json({ link: url.href, expires });
+  });
+  router.get('/records', (req, res) => {
+    res.json(db.prepare('SELECT id, name, email, received, reviewed FROM freelancer_records ORDER BY received DESC').all());
+  });
+  router.get('/records/:id', (req, res) => {
+    const row = db.prepare('SELECT * FROM freelancer_records WHERE id = ?').get(req.params.id);
+    if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });
+    const { payload, ...entry } = row;
+    const data = Buffer.from(payload, 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
+    decipher.setAAD(Buffer.from(row.id)).setAuthTag(data.subarray(12, 28));
+    const details = JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8'));
+    res.json({ ...entry, details });
+  });
+  router.post('/records/:id/review', sameOrigin, requireCsrf, (req, res) => {
+    const result = db.prepare('UPDATE freelancer_records SET reviewed = COALESCE(reviewed, ?) WHERE id = ?').run(Date.now(), req.params.id);
+    if (!result.changes) return res.status(404).json({ error: 'Akte nicht gefunden.' });
+    res.json({ ok: true });
+  });
+  return router;
+};

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Freelancer-Fragebogen · TestConsulting</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f3f6f7;color:#15272e;font:16px/1.5 system-ui,sans-serif}
+    main{max-width:680px;margin:2rem auto;padding:clamp(16px,5vw,36px);background:#fff;border:1px solid #d6e0e4;border-radius:12px}
+    h1{font-size:clamp(1.5rem,5vw,2rem);margin:.35rem 0}
+    fieldset{margin:1rem 0;padding:16px;border:1px solid #d6e0e4;border-radius:8px}
+    legend{font-weight:700}
+    .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+    label{display:grid;align-content:start;gap:4px}
+    input,button{padding:9px 12px;border:1px solid #849ca6;border-radius:5px;font:inherit;min-width:0}
+    button{color:white;background:#164e63;border-color:#164e63;font-weight:600;cursor:pointer}
+    button:disabled{opacity:.6;cursor:wait}
+    a{color:#164e63}
+  </style>
+  <script src="/fragebogen/app.js" defer></script>
+</head>
+<body>
+<main>
+  <strong>TestConsulting</strong>
+  <h1>Freelancer-Fragebogen</h1>
+  <p id="status" role="status">Einladung wird geprüft …</p>
+  <form hidden>
+    <p>Wir verwenden deine Angaben für deine Freelancer-Akte, die Vertragserstellung und die Zahlungsabwicklung. Felder mit „optional“ kannst du leer lassen.</p>
+    <fieldset><legend>Kontakt</legend><div class="fields">
+      <label>Vorname<input name="firstName" autocomplete="given-name" maxlength="100" required></label>
+      <label>Nachname<input name="lastName" autocomplete="family-name" maxlength="100" required></label>
+      <label>E-Mail<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+      <label>Telefon (optional)<input name="phone" type="tel" autocomplete="tel" maxlength="50"></label>
+      <label>Firma (optional)<input name="company" autocomplete="organization" maxlength="180"></label>
+    </div></fieldset>
+    <fieldset><legend>Anschrift</legend><div class="fields">
+      <label>Straße und Hausnummer<input name="street" autocomplete="address-line1" maxlength="180" required></label>
+      <label>Postleitzahl<input name="postcode" autocomplete="postal-code" maxlength="20" required></label>
+      <label>Ort<input name="city" autocomplete="address-level2" maxlength="100" required></label>
+      <label>Land<input name="country" autocomplete="country-name" maxlength="100" required></label>
+    </div></fieldset>
+    <fieldset><legend>Zahlungsdaten</legend><div class="fields">
+      <label>Kontoinhaber<input name="accountHolder" autocomplete="off" maxlength="180" required></label>
+      <label>IBAN<input name="iban" autocomplete="off" spellcheck="false" maxlength="42" required></label>
+      <label>Geschäftliche Steuer-Nr. oder USt-IdNr. (optional)<input name="taxNumber" autocomplete="off" maxlength="40"></label>
+    </div></fieldset>
+    <button type="submit">Daten absenden</button>
+    <p><a href="https://www.testconsulting.de/rechtliches/datenschutz/" target="_blank" rel="noopener noreferrer">Datenschutzhinweise</a></p>
+  </form>
+</main>
+</body>
+</html>

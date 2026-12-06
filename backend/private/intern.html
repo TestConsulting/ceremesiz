@@ -749,6 +749,7 @@ button.org-node:hover{box-shadow:0 0 0 2px var(--co)}
 <script src="/intern/fibu.js?v=__FIBU_UI_VERSION__"></script>
 <script src="/intern/fibu-cockpit.js?v=__FIBU_UI_VERSION__"></script>
 <script src="/intern/sales.js"></script>
+<script src="/intern/freelancers.js"></script>
 <script>
 /* ---------------- Helfer ---------------- */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -768,7 +769,7 @@ const CO={holding:{n:'Ceremesiz Holding',c:'var(--c-holding)'},immo:{n:'AC Immo 
 const NAV=[
   {co:'holding',items:[['fibu-holding','Finanzbuchhaltung'],['holding','Beteiligungen & Historie'],['konto','Kontoentwicklung'],['rente','Rentenstatus']]},
   {co:'immo',items:[['fibu-immo','Finanzbuchhaltung'],['portfolio','Immobilienportfolio'],['rendite','Renditekalkulation']]},
-  {co:'tc',items:[['fibu-tc','Finanzbuchhaltung'],['vertrieb','Vertrieb'],['marketing','Marketing']]},
+  {co:'tc',items:[['fibu-tc','Finanzbuchhaltung'],['vertrieb','Vertrieb'],['freelancer-inbox','Inbox'],['freelancer-akten','Mitarbeiterakten'],['marketing','Marketing']]},
   {co:'ppt',items:[['ppt','Übersicht']]}
 ];
 const TOP_NAV=[['dashboard','Übersicht'],['board','Aufgaben']];
@@ -931,7 +932,7 @@ if(!emps){
 }
 
 /* ---------------- Routing ---------------- */
-const ROUTES={'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"settings-vertrieb":()=>viewSales("settings"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
+const ROUTES={'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"settings-vertrieb":()=>viewSales("settings"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
 function route(){
   const h=curRoute||'dashboard';
   if(!auth.get()){location.replace('/#login');return}

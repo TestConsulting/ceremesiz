@@ -1,0 +1,72 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-freelancers-'));
+process.env.DB_PATH = path.join(dir, 'test.db');
+const { createApp } = require('../src/app');
+const { upsertUser } = require('../src/users');
+const db = require('../src/db');
+
+test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN an', async () => {
+  const password = 'SyntheticPassword42!';
+  for (const firstName of ['Creator', 'Reader']) {
+    await upsertUser({ email: firstName.toLowerCase() + '@example.invalid', firstName, lastName: 'Test', password });
+  }
+  const server = createApp({ sessionSecret: 'synthetic-freelancer-test-secret' }).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const headers = { 'Content-Type': 'application/json', origin };
+  const api = '/api/freelancers';
+  const post = (route, body, session = {}) => fetch(origin + route, {
+    method: 'POST', headers: { ...headers, ...session }, body: JSON.stringify(body),
+  });
+  async function login(email) {
+    const response = await post('/api/auth/login', { email, password });
+    assert.equal(response.status, 200);
+    return {
+      cookie: response.headers.get('set-cookie').split(';')[0],
+      'X-CSRF-Token': (await response.json()).csrfToken,
+    };
+  }
+  try {
+    assert.equal((await fetch(origin + '/fragebogen')).status, 200);
+    assert.equal((await fetch(origin + api + '/records')).status, 401);
+    const creator = await login('creator@example.invalid');
+    assert.equal((await post(api + '/invites', {}, { cookie: creator.cookie })).status, 403);
+    const invite = await post(api + '/invites', {}, creator);
+    assert.equal(invite.status, 201);
+    const link = new URL((await invite.json()).link);
+    assert.equal(link.pathname, '/fragebogen');
+    const token = link.hash.slice(1);
+    assert.equal((await post(api + '/public/check', { token })).status, 200);
+    const details = {
+      token, firstName: 'Dora', lastName: 'Test', email: 'dora@example.invalid', street: 'Musterweg 1',
+      postcode: '12345', city: 'Musterstadt', country: 'Deutschland', accountHolder: 'Dora Test',
+      iban: 'DE89 3704 0044 0532 0130 00',
+    };
+    assert.equal((await post(api + '/public/submit', { ...details, iban: 'DE00' })).status, 400);
+    const submissions = await Promise.all([post(api + '/public/submit', details), post(api + '/public/submit', details)]);
+    assert.deepEqual(submissions.map(response => response.status).sort(), [201, 409]);
+    assert.equal((await post(api + '/public/check', { token })).status, 404);
+    const reader = await login('reader@example.invalid');
+    const records = await (await fetch(origin + api + '/records', { headers: reader })).json();
+    assert.equal(records.length, 1);
+    assert.equal(records[0].reviewed, null);
+    assert.equal(records[0].details, undefined);
+    const record = api + '/records/' + records[0].id;
+    assert.equal((await fetch(origin + record)).status, 401);
+    const file = await (await fetch(origin + record, { headers: reader })).json();
+    assert.equal(file.details.iban, 'DE89370400440532013000');
+    assert.ok(!db.prepare('SELECT payload FROM freelancer_records').get().payload.includes(file.details.iban));
+    assert.equal((await post(record + '/review', {}, reader)).status, 200);
+    const reviewed = await (await fetch(origin + record, { headers: creator })).json();
+    assert.ok(reviewed.reviewed);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
