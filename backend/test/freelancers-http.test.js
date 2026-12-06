@@ -66,6 +66,25 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.equal(file.details.iban, 'DE89370400440532013000');
     assert.equal(file.details.email, 'dora@example.invalid');
     assert.ok(!db.prepare('SELECT payload FROM freelancer_records').get().payload.includes(file.details.iban));
+    const contracts = record + '/contracts/';
+    assert.equal((await post(contracts + 'framework', {})).status, 401);
+    assert.equal((await post(contracts + 'framework', {}, { cookie: reader.cookie })).status, 403);
+    const project = {
+      reference: 'QA-012', client: 'Musterkunde GmbH', clientAddress: 'Musterweg 2, 12345 Musterstadt',
+      project: 'Qualitätssicherung', start: '2027-01-01', end: '2027-03-31', hourlyRate: '95,50',
+      duties: 'Testplanung und Durchführung.', contact: 'Ansprechperson TestConsulting', notice: '14 Tage',
+      role: 'Testmanagerin', scope: 'Nach Aufwand', frameworkReference: 'vom 01.01.2027',
+    };
+    assert.equal((await post(contracts + 'project', { ...project, end: '2026-03-31' }, reader)).status, 400);
+    for (const [type, name] of [
+      ['framework', 'Rahmenvertrag'], ['project', 'Projekteinzelvertrag'], ['service', 'Leistungsnachweis'],
+    ]) {
+      const contract = await post(contracts + type, project, reader);
+      assert.equal(contract.status, 200);
+      assert.equal(contract.headers.get('content-type'), 'application/pdf');
+      assert.match(contract.headers.get('content-disposition'), new RegExp(name + '\\.pdf'));
+      assert.equal(Buffer.from(await contract.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
+    }
     assert.equal((await post(record + '/review', {}, reader)).status, 200);
     assert.deepEqual(await inboxCount(), { pending: 0 });
     const reviewed = await (await fetch(origin + record, { headers: creator })).json();

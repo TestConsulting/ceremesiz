@@ -115,7 +115,12 @@ async function viewFreelancers(inbox) {
     detail.innerHTML = '<hr><h2>' + esc(record.name) + '</h2><dl>'
       + entries.filter(([, value]) => value).map(([label, value]) => '<dt><strong>' + label
         + '</strong></dt><dd style="margin:0 0 8px;overflow-wrap:anywhere">' + esc(value) + '</dd>').join('')
-      + '</dl>' + (inbox && !record.reviewed ? '<button type="button" class="btn" data-review>Als geprüft markieren</button>' : '');
+      + '</dl><div class="actions"><button type="button" class="btn" data-contract>Vertragswesen öffnen</button>'
+      + (inbox && !record.reviewed ? '<button type="button" class="btn" data-review>Als geprüft markieren</button>' : '') + '</div>';
+    detail.querySelector('[data-contract]').onclick = () => {
+      contractRecord = id;
+      document.querySelector('a[href="#freelancer-vertraege"]').click();
+    };
     const review = detail.querySelector('[data-review]');
     if (review) review.onclick = async () => {
       review.disabled = true;
@@ -138,4 +143,95 @@ async function viewFreelancers(inbox) {
   };
   try { await load(); }
   catch (error) { status.textContent = error.message; }
+}
+
+const freelancerContractNames = {
+  framework: 'Rahmenvertrag', project: 'Projekteinzelvertrag', service: 'Leistungsnachweis',
+};
+let contractRecord = '';
+const contractFields = {
+  reference: ['Projektnummer', 80], client: ['Endkunde', 180], clientAddress: ['Adresse des Endkunden', 240],
+  project: ['Projektbezeichnung', 180], start: ['Projektbeginn', 10, 'date'], end: ['Projektende', 10, 'date'],
+  hourlyRate: ['Stundensatz in EUR zzgl. USt.', 16], duties: ['Aufgaben / Projektbeschreibung', 5000, 'textarea'],
+  contact: ['Ansprechpartner bei TestConsulting', 180], notice: ['Kündigungsfrist', 120],
+  dailyRate: ['Tagessatz in EUR zzgl. USt. (optional)', 16, 'optional'],
+  role: ['Rolle', 180], scope: ['Projektumfang', 240], frameworkReference: ['Referenz zum Rahmenvertrag mit dem Auftraggeber', 240],
+  extension: ['Option auf Verlängerung (optional)', 240, 'optional'],
+};
+const contractFieldOrder = {
+  framework: [],
+  project: ['reference', 'contact', 'project', 'client', 'clientAddress', 'start', 'end', 'notice', 'hourlyRate', 'dailyRate', 'duties'],
+  service: ['reference', 'project', 'client', 'clientAddress', 'start', 'end', 'extension', 'scope', 'role', 'hourlyRate', 'frameworkReference', 'duties'],
+};
+
+async function viewFreelancerContracts() {
+  const main = document.querySelector('#main');
+  main.innerHTML = head('tc', 'Freelancer', 'Vertragswesen')
+    + '<section class="panel freelancer-contracts"><p data-status role="status">Mitarbeiterakten werden geladen …</p>'
+    + '<form hidden><div class="grid2"><label class="field">Freelancer<select name="record" required></select></label>'
+    + '<label class="field">Dokumenttyp<select name="type">' + Object.entries(freelancerContractNames)
+      .map(([type, label]) => '<option value="' + type + '">' + label + '</option>').join('')
+    + '</select></label></div><div class="grid2 contract-fields"></div>'
+    + '<button type="submit" class="btn primary">PDF erstellen</button></form></section>';
+  const panel = main.querySelector('.freelancer-contracts');
+  const form = panel.querySelector('form');
+  const status = panel.querySelector('[data-status]');
+  const record = form.elements.record;
+  const type = form.elements.type;
+  const container = form.querySelector('.contract-fields');
+  const drafts = new Map();
+  let shownType = '';
+  function renderFields() {
+    if (shownType) drafts.set(shownType, Object.fromEntries(new FormData(form)));
+    shownType = type.value;
+    container.innerHTML = contractFieldOrder[shownType].map(name => {
+      const [label, max, kind] = contractFields[name];
+      const text = shownType === 'service' && name === 'reference' ? 'Leistungsschein-Nr.' : label;
+      const control = kind === 'textarea'
+        ? '<textarea name="' + name + '" rows="6" maxlength="' + max + '" required></textarea>'
+        : '<input name="' + name + '" type="' + (kind === 'date' ? 'date' : 'text') + '" maxlength="' + max + '"'
+          + (kind === 'optional' ? '' : ' required') + (name.endsWith('Rate') ? ' inputmode="decimal"' : '') + '>';
+      return '<label class="field' + (kind === 'textarea' ? ' contract-wide' : '') + '">' + text + control + '</label>';
+    }).join('');
+    for (const name of contractFieldOrder[shownType]) form.elements[name].value = drafts.get(shownType)?.[name] || '';
+  }
+  try {
+    const records = await freelancerApi('/records');
+    if (!panel.isConnected) return;
+    if (!records.length) {
+      status.textContent = 'Sobald eine Mitarbeiterakte vorliegt, kannst du hier Dokumente erstellen.';
+      return;
+    }
+    record.add(new Option('Freelancer auswählen', ''));
+    for (const entry of records) record.add(new Option(entry.name + ' · ' + entry.email, entry.id));
+    if (records.some(entry => entry.id === contractRecord)) record.value = contractRecord;
+    contractRecord = '';
+    status.textContent = 'Die Stammdaten kommen aus der Mitarbeiterakte. Das PDF wird ohne Unterschriften erstellt.';
+    form.hidden = false;
+    type.onchange = renderFields;
+    renderFields();
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const button = form.querySelector('button[type="submit"]');
+      const { record: id, type: kind, ...values } = Object.fromEntries(new FormData(form));
+      button.disabled = true;
+      status.textContent = 'PDF wird erstellt …';
+      try {
+        const response = await fetch('/api/freelancers/records/' + encodeURIComponent(id) + '/contracts/' + kind, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': BOOT.csrfToken },
+          body: JSON.stringify(values),
+        });
+        if (!response.ok) throw new Error((await response.json()).error || 'PDF konnte nicht erstellt werden.');
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = freelancerContractNames[kind] + '.pdf';
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+        status.textContent = 'PDF erstellt.';
+      } catch (error) { status.textContent = error.message; }
+      finally { button.disabled = false; }
+    };
+  } catch (error) { status.textContent = error.message; }
 }

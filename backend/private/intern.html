@@ -113,6 +113,11 @@ textarea{resize:vertical}
 .nav-inbox-count{margin-left:auto;min-width:23px;padding:2px 6px;border-radius:12px;background:#ffffff25;color:var(--nav-text);font-size:11px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 .nav-inbox-count.has-new,.nav a.on .nav-inbox-count{background:#aee6c4;color:#123e31}
 .nav a:focus-visible,.nav summary:focus-visible{outline:2px solid #aee6c4;outline-offset:1px}
+.freelancer-contracts form{display:grid;gap:16px}
+.freelancer-contracts .grid2{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.freelancer-contracts .contract-wide{grid-column:1/-1}
+.freelancer-contracts input,.freelancer-contracts select,.freelancer-contracts textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--field)}
+.freelancer-contracts button{justify-self:start}
 .freelancer-status:empty{display:none}
 .freelancer-empty{margin:0;padding:24px 16px;border:1px dashed var(--line);border-radius:8px;color:var(--muted)}
 .freelancer-list{list-style:none;padding:0;margin:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -790,7 +795,7 @@ const CO={holding:{n:'Ceremesiz Holding',c:'var(--c-holding)'},immo:{n:'AC Immo 
 const NAV=[
   {co:'holding',items:[['fibu-holding','Finanzbuchhaltung'],['holding','Beteiligungen & Historie'],['konto','Kontoentwicklung'],['rente','Rentenstatus']]},
   {co:'immo',items:[['fibu-immo','Finanzbuchhaltung'],['portfolio','Immobilienportfolio'],['rendite','Renditekalkulation']]},
-  {co:'tc',items:[['fibu-tc','Finanzbuchhaltung'],['vertrieb','Vertrieb'],['freelancer-akten','Mitarbeiterakten'],['marketing','Marketing']]},
+  {co:'tc',items:[['fibu-tc','Finanzbuchhaltung'],['vertrieb','Vertrieb'],['freelancer-akten','Mitarbeiterakten'],['freelancer-vertraege','Vertragswesen'],['marketing','Marketing']]},
   {co:'ppt',items:[['ppt','Übersicht']]}
 ];
 const TOP_NAV=[['dashboard','Übersicht'],['freelancer-inbox','Inbox'],['board','Aufgaben']];
@@ -960,7 +965,7 @@ if(!emps){
 }
 
 /* ---------------- Routing ---------------- */
-const ROUTES={'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"settings-vertrieb":()=>viewSales("settings"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
+const ROUTES={'freelancer-vertraege':()=>viewFreelancerContracts(),'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"settings-vertrieb":()=>viewSales("settings"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
 function route(){
   const h=curRoute||'dashboard';
   if(!auth.get()){location.replace('/#login');return}

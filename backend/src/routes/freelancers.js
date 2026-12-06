@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('node:crypto');
 const { requireAuthApi } = require('../middleware/auth');
 const { requireCsrf, requireSameOriginJson } = require('../middleware/csrf');
+const { parseContract, contractPdf } = require('../freelancer-contracts');
 
 const DAY = 86400000;
 const fields = {
@@ -48,6 +49,15 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const findInvite = db.prepare('SELECT expires, used FROM freelancer_invites WHERE digest = ?');
   const consumeInvite = db.prepare('UPDATE freelancer_invites SET used = ? WHERE digest = ? AND used IS NULL AND expires > ?');
   const addRecord = db.prepare('INSERT INTO freelancer_records (id, name, email, received, payload) VALUES (?, ?, ?, ?, ?)');
+  const findRecord = db.prepare('SELECT * FROM freelancer_records WHERE id = ?');
+  function decryptRecord(row) {
+    const data = Buffer.from(row.payload, 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
+    decipher.setAAD(Buffer.from(row.id)).setAuthTag(data.subarray(12, 28));
+    const details = JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8'));
+    delete details.invoiceEmail;
+    return details;
+  }
   const submit = db.transaction((token, details, now) => {
     if (!consumeInvite.run(now, digest(token), now).changes) return false;
     const id = crypto.randomUUID();
@@ -93,15 +103,25 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const countPending = db.prepare('SELECT COUNT(*) AS pending FROM freelancer_records WHERE reviewed IS NULL');
   router.get('/inbox-count', (req, res) => res.json(countPending.get()));
   router.get('/records/:id', (req, res) => {
-    const row = db.prepare('SELECT * FROM freelancer_records WHERE id = ?').get(req.params.id);
+    const row = findRecord.get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });
     const { payload, ...entry } = row;
-    const data = Buffer.from(payload, 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
-    decipher.setAAD(Buffer.from(row.id)).setAuthTag(data.subarray(12, 28));
-    const details = JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8'));
-    delete details.invoiceEmail;
-    res.json({ ...entry, details });
+    res.json({ ...entry, details: decryptRecord(row) });
+  });
+  router.post('/records/:id/contracts/:type', sameOrigin, requireCsrf, async (req, res, next) => {
+    const { id, type } = req.params;
+    const values = parseContract(type, req.body);
+    if (!values) return res.status(400).json({ error: 'Bitte prüfe Dokumenttyp, Pflichtfelder, Projektzeitraum und Konditionen.' });
+    const row = findRecord.get(id);
+    if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });
+    try {
+      const pdf = await contractPdf(type, values, decryptRecord(row));
+      const filename = { framework: 'Rahmenvertrag', project: 'Projekteinzelvertrag', service: 'Leistungsnachweis' }[type];
+      res.set('Content-Disposition', 'attachment; filename="' + filename + '.pdf"').type('pdf').send(pdf);
+    } catch (error) {
+      if (error.status === 422) return res.status(422).json({ error: error.message });
+      next(error);
+    }
   });
   router.post('/records/:id/review', sameOrigin, requireCsrf, (req, res) => {
     const result = db.prepare('UPDATE freelancer_records SET reviewed = COALESCE(reviewed, ?) WHERE id = ?').run(Date.now(), req.params.id);
