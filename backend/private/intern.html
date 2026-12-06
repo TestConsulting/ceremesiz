@@ -2057,6 +2057,17 @@ let boardQueue=Promise.resolve(),boardGeneration=0,boardPending=0;
 const bdCo=id=>board.cos.find(c=>c.id===id);
 const bdP=id=>board.people.find(p=>p.id===id);
 const bdDefaultCompany=()=>bdCo('tc')?.id||'';
+function bdDefaultAssignees(){
+  const normalize=value=>String(value||'').normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
+  const name=normalize(ME.name);
+  const emailName=normalize(ME.email?.split('@')[0]?.replace(/[._-]+/g,' '));
+  const names=[name,emailName].filter(Boolean);
+  for(const candidate of names){
+    const matches=board.people.filter(person=>normalize(person.n)===candidate);
+    if(matches.length===1)return [matches[0].id];
+  }
+  return [];
+}
 const coLbl=c=>c&&(c.n||'Firma')||'';
 const coFace=(c,h)=>c.img?`<img src="${c.img}" alt="${esc(coLbl(c))}" style="height:${h}px">`:esc(c.n);
 const boardUrl='/api/task-board';
@@ -2246,7 +2257,7 @@ function viewBoard(){
     const title=$('#bdQuickIn').value.trim();
     if(!title){bdQuick=null;bdQuickBefore=null;viewBoard();return;}
     const co=form.elements.company.value,col=form.dataset.qf;
-    const card={id:'k'+Date.now(),col,t:title,d:'',co,who:bdF.who!=='alle'?[bdF.who]:(board.people[0]?[board.people[0].id]:[]),due:'',prio:'mittel',cl:[]};
+    const card={id:'k'+Date.now(),col,t:title,d:'',co,who:bdDefaultAssignees(),due:'',prio:'mittel',cl:[]};
     const index=board.cards.findIndex(k=>k.id===bdQuickBefore&&k.col===col);
     if(index<0)board.cards.push(card);
     else board.cards.splice(index,0,card);
@@ -2369,7 +2380,7 @@ function bdDeleteCard(id){
 }
 function openCard(id,col){
   const k=id?board.cards.find(x=>x.id===id):null;
-  bdForm=k?{mode:'card',...JSON.parse(JSON.stringify(k))}:{mode:'card',id:null,col:col,t:'',d:'',co:bdDefaultCompany(),who:bdF.who!=='alle'?[bdF.who]:(board.people[0]?[board.people[0].id]:[]),due:'',prio:'mittel',cl:[]};
+  bdForm=k?{mode:'card',...JSON.parse(JSON.stringify(k))}:{mode:'card',id:null,col:col,t:'',d:'',co:bdDefaultCompany(),who:bdDefaultAssignees(),due:'',prio:'mittel',cl:[]};
   renderBdForm();
 }
 const bdAttachmentStates=new WeakMap();
