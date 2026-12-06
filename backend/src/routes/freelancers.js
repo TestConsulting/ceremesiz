@@ -89,6 +89,8 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   router.get('/records', (req, res) => {
     res.json(db.prepare('SELECT id, name, email, received, reviewed FROM freelancer_records ORDER BY received DESC').all());
   });
+  const countPending = db.prepare('SELECT COUNT(*) AS pending FROM freelancer_records WHERE reviewed IS NULL');
+  router.get('/inbox-count', (req, res) => res.json(countPending.get()));
   router.get('/records/:id', (req, res) => {
     const row = db.prepare('SELECT * FROM freelancer_records WHERE id = ?').get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });

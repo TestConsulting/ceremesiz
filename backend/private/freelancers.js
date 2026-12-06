@@ -12,17 +12,52 @@ async function freelancerApi(path, write = false) {
   return data;
 }
 
+let freelancerPending = null;
+let freelancerCountRequest = 0;
+function renderFreelancerCount() {
+  const badge = document.querySelector('[data-freelancer-inbox-count]');
+  if (!badge) return;
+  badge.hidden = freelancerPending === null;
+  if (freelancerPending === null) return;
+  badge.textContent = freelancerPending;
+  badge.setAttribute('aria-label', freelancerPending === 1 ? '1 neuer Fragebogen' : freelancerPending + ' neue Fragebögen');
+  badge.classList.toggle('has-new', freelancerPending > 0);
+}
+
+function setFreelancerCount(pending) {
+  freelancerCountRequest++;
+  freelancerPending = pending;
+  renderFreelancerCount();
+}
+
+async function refreshFreelancerCount() {
+  if (document.hidden || !document.querySelector('[data-freelancer-inbox-count]')) return;
+  const request = ++freelancerCountRequest;
+  try {
+    const { pending } = await freelancerApi('/inbox-count');
+    if (request === freelancerCountRequest) setFreelancerCount(pending);
+  } catch { /* Beim nächsten Abruf erneut versuchen. */ }
+}
+
+document.addEventListener('visibilitychange', refreshFreelancerCount);
+window.setInterval(refreshFreelancerCount, 30000);
+
 async function viewFreelancers(inbox) {
   const current = curRoute;
   const main = document.querySelector('#main');
   main.innerHTML = head('tc', 'Freelancer', inbox ? 'Inbox' : 'Mitarbeiterakten')
-    + '<section class="panel" style="padding:18px"><button type="button" class="btn primary" data-invite>Fragebogen-Link erstellen</button>'
-    + '<p data-status role="status"></p><div data-invite-result></div><div data-records></div><div data-record-detail></div></section>';
-  const panel = main.querySelector('section');
+    + '<section class="panel freelancer-panel"><div class="panel-h"><h2>'
+    + (inbox ? 'Eingegangene Fragebögen' : 'Freelancer-Akten') + '</h2><div class="actions">'
+    + '<button type="button" class="btn" data-reload>Aktualisieren</button>'
+    + '<button type="button" class="btn primary" data-invite>Fragebogen-Link erstellen</button></div></div>'
+    + '<p class="freelancer-status" data-status role="status"></p><div data-invite-result></div>'
+    + '<div data-records></div><div data-record-detail></div></section>';
+  const panel = main.querySelector('.freelancer-panel');
   const status = panel.querySelector('[data-status]');
   const list = panel.querySelector('[data-records]');
   const detail = panel.querySelector('[data-record-detail]');
   const invite = panel.querySelector('[data-invite]');
+  const reload = panel.querySelector('[data-reload]');
 
   invite.onclick = async () => {
     invite.disabled = true;
@@ -42,13 +77,20 @@ async function viewFreelancers(inbox) {
   };
 
   async function load() {
-    const records = (await freelancerApi('/records')).filter(record => !inbox || !record.reviewed);
+    const allRecords = await freelancerApi('/records');
     if (curRoute !== current || !panel.isConnected) return;
-    list.innerHTML = records.length ? '<ul style="padding-left:0;list-style:none">' + records.map(record =>
-      '<li style="margin:8px 0"><button type="button" class="btn" data-record="' + esc(record.id) + '">'
-      + esc(record.name) + '</button> <span class="muted">' + esc(record.email) + ' · '
-      + esc(new Date(record.received).toLocaleString('de-DE')) + '</span></li>').join('') + '</ul>'
-      : '<p class="muted">' + (inbox ? 'Keine neuen Fragebögen.' : 'Noch keine Freelancer-Akten.') + '</p>';
+    setFreelancerCount(allRecords.filter(record => !record.reviewed).length);
+    const records = allRecords.filter(record => !inbox || !record.reviewed);
+    if (selected && !records.some(record => record.id === selected)) {
+      selected = null;
+      detail.replaceChildren();
+    }
+    list.innerHTML = records.length ? '<ul class="freelancer-list" aria-label="Freelancer">' + records.map(record =>
+      '<li><button type="button" class="freelancer-row" data-record="' + esc(record.id) + '" aria-pressed="'
+      + (selected === record.id) + '"><span><strong>' + esc(record.name) + '</strong><small>' + esc(record.email)
+      + '</small></span><time datetime="' + new Date(record.received).toISOString() + '">'
+      + esc(new Date(record.received).toLocaleString('de-DE')) + '</time><span aria-hidden="true">›</span></button></li>').join('') + '</ul>'
+      : '<p class="freelancer-empty">' + (inbox ? 'Keine neuen Fragebögen.' : 'Noch keine Freelancer-Akten.') + '</p>';
     for (const button of list.querySelectorAll('[data-record]')) {
       button.onclick = () => open(button.dataset.record).catch(error => { status.textContent = error.message; });
     }
@@ -57,6 +99,10 @@ async function viewFreelancers(inbox) {
   let selected;
   async function open(id) {
     selected = id;
+    for (const button of list.querySelectorAll('[data-record]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.record === id));
+    }
+    detail.replaceChildren();
     const record = await freelancerApi('/records/' + id);
     if (selected !== id || !panel.isConnected) return;
     const d = record.details;
@@ -82,6 +128,13 @@ async function viewFreelancers(inbox) {
       }
     };
   }
+  reload.onclick = async () => {
+    reload.disabled = true;
+    status.textContent = '';
+    try { await load(); }
+    catch (error) { status.textContent = error.message; }
+    finally { reload.disabled = false; }
+  };
   try { await load(); }
   catch (error) { status.textContent = error.message; }
 }

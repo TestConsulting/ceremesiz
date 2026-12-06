@@ -34,6 +34,7 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
   try {
     assert.equal((await fetch(origin + '/fragebogen')).status, 200);
     assert.equal((await fetch(origin + api + '/records')).status, 401);
+    assert.equal((await fetch(origin + api + '/inbox-count')).status, 401);
     const creator = await login('creator@example.invalid');
     assert.equal((await post(api + '/invites', {}, { cookie: creator.cookie })).status, 403);
     const invite = await post(api + '/invites', {}, creator);
@@ -52,6 +53,8 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.deepEqual(submissions.map(response => response.status).sort(), [201, 409]);
     assert.equal((await post(api + '/public/check', { token })).status, 404);
     const reader = await login('reader@example.invalid');
+    const inboxCount = async () => (await fetch(origin + api + '/inbox-count', { headers: reader })).json();
+    assert.deepEqual(await inboxCount(), { pending: 1 });
     const records = await (await fetch(origin + api + '/records', { headers: reader })).json();
     assert.equal(records.length, 1);
     assert.equal(records[0].reviewed, null);
@@ -62,6 +65,7 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.equal(file.details.iban, 'DE89370400440532013000');
     assert.ok(!db.prepare('SELECT payload FROM freelancer_records').get().payload.includes(file.details.iban));
     assert.equal((await post(record + '/review', {}, reader)).status, 200);
+    assert.deepEqual(await inboxCount(), { pending: 0 });
     const reviewed = await (await fetch(origin + record, { headers: creator })).json();
     assert.ok(reviewed.reviewed);
   } finally {
