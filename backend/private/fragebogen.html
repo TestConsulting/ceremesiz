@@ -18,6 +18,7 @@
     fieldset{margin:1rem 0;padding:16px;border:1px solid #d6e0e4;border-radius:8px}
     legend{color:var(--blue);font-weight:700}
     .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+    .fields .full-width{grid-column:1/-1}
     label{display:grid;align-content:start;gap:4px}
     input,button{padding:9px 12px;border:1px solid #849ca6;border-radius:5px;font:inherit;min-width:0}
     :focus-visible{outline:2px solid var(--blue);outline-offset:3px}
@@ -44,7 +45,7 @@
       <label>Nachname<input name="lastName" autocomplete="family-name" maxlength="100" required></label>
       <label>Kontakt-E-Mail<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
       <label>Telefon (optional)<input name="phone" type="tel" autocomplete="tel" maxlength="50"></label>
-      <label>Firma (optional)<input name="company" autocomplete="organization" maxlength="180"></label>
+      <label class="full-width">Firma (optional)<input name="company" autocomplete="organization" maxlength="180"></label>
     </div></fieldset>
     <fieldset><legend>Anschrift</legend><div class="fields">
       <label>Straße und Hausnummer<input name="street" autocomplete="address-line1" maxlength="180" required></label>
@@ -53,12 +54,9 @@
       <label>Land<input name="country" autocomplete="country-name" maxlength="100" required></label>
     </div></fieldset>
     <fieldset><legend>Zahlungsdaten</legend><div class="fields">
-      <label>E-Mail für Rechnungen<input name="invoiceEmail" type="email" autocomplete="section-invoice email" maxlength="254" aria-describedby="invoiceEmailHint" required>
-        <small id="invoiceEmailHint">An diese Adresse senden wir Rechnungen, auch im ZUGFeRD-Format.</small>
-      </label>
       <label>Kontoinhaber<input name="accountHolder" autocomplete="off" maxlength="180" required></label>
       <label>IBAN<input name="iban" autocomplete="off" spellcheck="false" maxlength="42" required></label>
-      <label>Geschäftliche Steuer-Nr. oder USt-IdNr. (optional)<input name="taxNumber" autocomplete="off" maxlength="40"></label>
+      <label class="full-width">Geschäftliche Steuer-Nr. oder USt-IdNr. (optional)<input name="taxNumber" autocomplete="off" maxlength="40"></label>
     </div></fieldset>
     <button type="submit">Daten absenden</button>
   </form>
