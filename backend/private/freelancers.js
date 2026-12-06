@@ -107,7 +107,8 @@ async function viewFreelancers(inbox) {
     if (selected !== id || !panel.isConnected) return;
     const d = record.details;
     const entries = [
-      ['E-Mail', d.email], ['Telefon', d.phone], ['Firma', d.company],
+      ['Kontakt-E-Mail', d.email], ['E-Mail für Rechnungen', d.invoiceEmail || 'Noch nicht hinterlegt'],
+      ['Telefon', d.phone], ['Firma', d.company],
       ['Anschrift', [d.street, d.postcode + ' ' + d.city, d.country].join(', ')],
       ['Kontoinhaber', d.accountHolder], ['IBAN', d.iban], ['Geschäftliche Steuer-Nr. oder USt-IdNr.', d.taxNumber],
     ];

@@ -5,7 +5,7 @@ const { requireCsrf, requireSameOriginJson } = require('../middleware/csrf');
 
 const DAY = 86400000;
 const fields = {
-  firstName: 100, lastName: 100, email: 254, phone: 50, company: 180,
+  firstName: 100, lastName: 100, email: 254, invoiceEmail: 254, phone: 50, company: 180,
   street: 180, postcode: 20, city: 100, country: 100,
   accountHolder: 180, iban: 42, taxNumber: 40,
 };
@@ -27,8 +27,10 @@ function parseDetails(body) {
     if (!result[field] && !optional.has(field)) return null;
   }
   result.email = result.email.toLowerCase();
+  result.invoiceEmail = result.invoiceEmail.toLowerCase();
   result.iban = result.iban.replace(/\s/g, '').toUpperCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result.email) && validIban(result.iban) ? result : null;
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  return emailPattern.test(result.email) && emailPattern.test(result.invoiceEmail) && validIban(result.iban) ? result : null;
 }
 
 module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl }) {
@@ -71,7 +73,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   router.post('/public/submit', sameOrigin, (req, res) => {
     if (!tokenOk(req.body?.token)) return invalidInvite(res);
     const details = parseDetails(req.body);
-    if (!details) return res.status(400).json({ error: 'Bitte prüfe die Pflichtfelder, die E-Mail-Adresse und die IBAN.' });
+    if (!details) return res.status(400).json({ error: 'Bitte prüfe die Pflichtfelder, die E-Mail-Adressen und die IBAN.' });
     if (!submit(req.body.token, details, Date.now())) return invalidInvite(res, 409);
     res.status(201).json({ ok: true });
   });

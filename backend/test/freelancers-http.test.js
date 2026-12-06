@@ -46,9 +46,11 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const details = {
       token, firstName: 'Dora', lastName: 'Test', email: 'dora@example.invalid', street: 'Musterweg 1',
       postcode: '12345', city: 'Musterstadt', country: 'Deutschland', accountHolder: 'Dora Test',
-      iban: 'DE89 3704 0044 0532 0130 00',
+      iban: 'DE89 3704 0044 0532 0130 00', invoiceEmail: 'Rechnungen@example.invalid',
     };
     assert.equal((await post(api + '/public/submit', { ...details, iban: 'DE00' })).status, 400);
+    assert.equal((await post(api + '/public/submit', { ...details, invoiceEmail: '' })).status, 400);
+    assert.equal((await post(api + '/public/submit', { ...details, invoiceEmail: 'ungültig' })).status, 400);
     const submissions = await Promise.all([post(api + '/public/submit', details), post(api + '/public/submit', details)]);
     assert.deepEqual(submissions.map(response => response.status).sort(), [201, 409]);
     assert.equal((await post(api + '/public/check', { token })).status, 404);
@@ -63,6 +65,7 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.equal((await fetch(origin + record)).status, 401);
     const file = await (await fetch(origin + record, { headers: reader })).json();
     assert.equal(file.details.iban, 'DE89370400440532013000');
+    assert.equal(file.details.invoiceEmail, 'rechnungen@example.invalid');
     assert.ok(!db.prepare('SELECT payload FROM freelancer_records').get().payload.includes(file.details.iban));
     assert.equal((await post(record + '/review', {}, reader)).status, 200);
     assert.deepEqual(await inboxCount(), { pending: 0 });
