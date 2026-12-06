@@ -2606,7 +2606,7 @@ function renderBdForm(){
         ${f.cl.map((x,i)=>`<div class="cl-row"><input type="checkbox" data-clok="${i}" ${x.ok?'checked':''} aria-label="Punkt ${i+1} erledigt"><div class="inp"><input data-clt="${i}" value="${esc(x.t)}" aria-label="Punkt ${i+1}"></div><button type="button" class="btn sm ghost" data-clrm="${i}" aria-label="Punkt entfernen">✕</button></div>`).join('')}
         <button type="button" class="btn sm" id="bkClAdd" style="justify-self:start">+ Punkt</button></div></div>
       <div class="actions full" style="justify-content:space-between;align-items:center">${delBtn('Karte',true,'')}<span class="actions"><button type="button" class="btn ghost" id="bdCancel">Abbrechen</button><button class="btn primary" type="submit">Speichern</button></span></div>`}
-  w.innerHTML=`<div class="overlay" id="bdOv"><div class="panel tl-modal" style="width:min(620px,100%)" role="dialog" aria-modal="true" aria-labelledby="bdT"><div class="panel-h"><h2 id="bdT">${f.mode==='set'?'Personen &amp; Firmen':f.mode==='col'?(f.id?'Spalte bearbeiten':'Neue Spalte'):(f.id?'Karte bearbeiten':'Neue Karte')}</h2><button type="button" class="btn sm ghost" id="bdX" aria-label="Schließen">✕</button></div>
+  w.innerHTML=`<div class="overlay" id="bdOv"><div class="panel tl-modal" style="width:min(620px,100%)" role="dialog" aria-modal="true" aria-labelledby="bdT"><div class="panel-h"><h2 id="bdT">${f.mode==='set'?'Personen &amp; Firmen':f.mode==='col'?(f.id?'Spalte bearbeiten':'Neue Spalte'):(f.id?'Karte bearbeiten':'Neue Karte')}</h2>${f.mode==='card'?'':'<button type="button" class="btn sm ghost" id="bdX" aria-label="Schließen">✕</button>'}</div>
     <form id="bdF" class="tl-form" style="border-top:0;padding-top:0">${body}</form></div></div>`;
   const description=$('#bk_d');
   let descriptionChanged=false;
@@ -2619,7 +2619,11 @@ function renderBdForm(){
     f.who=$$('[data-who]').filter(i=>i.checked).map(i=>i.dataset.who);
     $$('[data-clt]').forEach(i=>f.cl[+i.dataset.clt].t=i.value);$$('[data-clok]').forEach(i=>f.cl[+i.dataset.clok].ok=i.checked?1:0)};
   const close=()=>{bdForm=null;renderBdForm()};
-  $('#bdX').onclick=close;$('#bdCancel').onclick=close;$('#bdOv').onclick=e=>{if(e.target.id==='bdOv')close()};
+  $('#bdCancel').onclick=close;
+  if(f.mode!=='card'){
+    $('#bdX').onclick=close;
+    $('#bdOv').onclick=e=>{if(e.target.id==='bdOv')close()};
+  }
   const d=$('#bdDel');if(d)d.onclick=()=>{read();f._c=true;renderBdForm()};
   const dn=$('#bdDelNo');if(dn)dn.onclick=()=>{read();f._c=false;renderBdForm()};
   const dk=$('#bdDelOk');if(dk)dk.onclick=()=>{if(f.mode==='col')bdDeleteColumn(f.id);else bdDeleteCard(f.id)};
@@ -2687,7 +2691,7 @@ function renderBdForm(){
   if(f.mode==='card')mountBdAttachments(f);
   const first=$('#bdF input');if(first)first.focus();
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&bdForm){bdForm=null;renderBdForm()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&bdForm&&bdForm.mode!=='card'){bdForm=null;renderBdForm()}});
 
 /* ---------------- Marketing: Google Analytics (Prototyp mit Beispieldaten) ---------------- */
 const GA_PROPS_SEED=[{id:'tc',site:'testconsulting.de',mid:'G-TC00000001',base:95},{id:'holding',site:'ceremesiz-holding.de',mid:'',base:22},{id:'ppt',site:'propersonalteam.de',mid:'',base:60},{id:'immo',site:'acimmoinvest.com',mid:'',base:12}];
