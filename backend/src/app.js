@@ -82,12 +82,16 @@ function createApp(options = {}) {
   }));
   app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 
-  app.get(['/fragebogen', '/fragebogen/', '/fragebogen/app.js'], (req, res) => {
+  const questionnaireFiles = {
+    '/fragebogen/app.js': 'fragebogen.js',
+    '/fragebogen/testconsulting-logo.png': 'fragebogen-logo.png',
+  };
+  app.get(['/fragebogen', '/fragebogen/', ...Object.keys(questionnaireFiles)], (req, res) => {
     res.set({
       'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     });
-    res.sendFile(path.join(PRIVATE_DIR, req.path.endsWith('/app.js') ? 'fragebogen.js' : 'fragebogen.html'));
+    res.sendFile(path.join(PRIVATE_DIR, questionnaireFiles[req.path] || 'fragebogen.html'));
   });
 
   // Öffentliche Website

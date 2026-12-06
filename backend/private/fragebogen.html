@@ -4,26 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#004c7e">
   <title>Freelancer-Fragebogen · TestConsulting</title>
   <style>
     *{box-sizing:border-box}
-    body{margin:0;background:#f3f6f7;color:#15272e;font:16px/1.5 system-ui,sans-serif}
-    main{max-width:680px;margin:2rem auto;padding:clamp(16px,5vw,36px);background:#fff;border:1px solid #d6e0e4;border-radius:12px}
-    h1{font-size:clamp(1.5rem,5vw,2rem);margin:.35rem 0}
+    :root{--blue:#004c7e;--green:#75b843;--line:#d6e1ea}
+    body{margin:0;padding:clamp(12px,4vw,36px);background:#eff5f9;color:#172c3c;font:16px/1.5 system-ui,sans-serif}
+    .card{max-width:710px;margin:auto;background:#fff;border:1px solid var(--line);border-top:5px solid var(--green);border-radius:12px;box-shadow:0 12px 32px #004c7e12}
+    main,footer{padding:clamp(16px,5vw,36px)}
+    .brand{display:block;width:min(220px,100%);height:auto;margin-bottom:1.5rem}
+    h1{color:var(--blue);font-size:clamp(1.5rem,5vw,2.1rem);line-height:1.2;margin:.35rem 0}
+    #status:empty{display:none}
     fieldset{margin:1rem 0;padding:16px;border:1px solid #d6e0e4;border-radius:8px}
-    legend{font-weight:700}
+    legend{color:var(--blue);font-weight:700}
     .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
     label{display:grid;align-content:start;gap:4px}
     input,button{padding:9px 12px;border:1px solid #849ca6;border-radius:5px;font:inherit;min-width:0}
-    button{color:white;background:#164e63;border-color:#164e63;font-weight:600;cursor:pointer}
+    :focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+    button{color:white;background:var(--blue);border-color:var(--blue);font-weight:600;cursor:pointer}
+    button:hover:enabled{background:#00395f}
     button:disabled{opacity:.6;cursor:wait}
-    a{color:#164e63}
+    a{color:var(--blue);text-underline-offset:.18em}
+    footer{border-top:1px solid var(--line);background:#f7fafc;border-radius:0 0 12px 12px;font-size:.875rem}
+    footer p{margin:0 0 .75rem}
+    footer nav{display:flex;flex-wrap:wrap;gap:.5rem 1rem}
   </style>
   <script src="/fragebogen/app.js" defer></script>
 </head>
 <body>
+<div class="card">
 <main>
-  <strong>TestConsulting</strong>
+  <img class="brand" src="/fragebogen/testconsulting-logo.png" width="401" height="120" alt="TestConsulting">
   <h1>Freelancer-Fragebogen</h1>
   <p id="status" role="status">Einladung wird geprüft …</p>
   <form hidden>
@@ -47,8 +58,15 @@
       <label>Geschäftliche Steuer-Nr. oder USt-IdNr. (optional)<input name="taxNumber" autocomplete="off" maxlength="40"></label>
     </div></fieldset>
     <button type="submit">Daten absenden</button>
-    <p><a href="https://www.testconsulting.de/rechtliches/datenschutz/" target="_blank" rel="noopener noreferrer">Datenschutzhinweise</a></p>
   </form>
 </main>
+<footer>
+  <p>Bereitgestellt von <a href="https://www.ceremesiz-holding.de/" target="_blank" rel="noopener noreferrer">Ceremesiz Holding</a> im Auftrag von TestConsulting.</p>
+  <nav aria-label="Rechtliche Informationen">
+    <a href="https://www.testconsulting.de/rechtliches/impressum/" target="_blank" rel="noopener noreferrer">Impressum</a>
+    <a href="https://www.testconsulting.de/rechtliches/datenschutz/" target="_blank" rel="noopener noreferrer">Datenschutz</a>
+  </nav>
+</footer>
+</div>
 </body>
 </html>
