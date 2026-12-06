@@ -24,4 +24,11 @@ test('Mehrspaltige Sparkassen-PDF: Buchungsdatum, Gegenpartei, Anzahl und Salden
  const repeat=pdf.transactions(extracted,'2026-10','synthetic-hash');assert.equal(repeat.transactions[0].id,result.transactions[0].id);
  assert.throws(()=>pdf.transactions({...extracted,text:extracted.text.replace('Anzahl Umsätze 2','Anzahl Umsätze 3')},'2026-10','hash'),/statt 3/);
  assert.throws(()=>pdf.transactions({...extracted,text:extracted.text.replace('150,00 EUR','151,00 EUR')},'2026-10','hash'),/Saldenabstimmung/);
+ const withoutOpening={...extracted,text:extracted.text.replace('30.09.2026:', '01.10.2026:')};
+ const review=pdf.transactions(withoutOpening,'2026-10','synthetic-hash');
+ assert.deepEqual(review.transactions,result.transactions);
+ assert.equal(review.controls.balanceReconciled,false);
+ assert.equal(review.controls.openingBalanceDate,null);
+ assert.match(review.issues[0],/ohne Saldenabstimmung/);
+ assert.throws(()=>pdf.transactions({...withoutOpening,text:withoutOpening.text.replace('Anzahl Umsätze 2','Anzahl Umsätze 3')},'2026-10','hash'),/statt 3/);
 });

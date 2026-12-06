@@ -44,9 +44,14 @@ function sparkasse(extracted,month,digest){
  const balances=[...extracted.text.matchAll(/Kontostand am\s+(\d{2}\.\d{2}\.\d{4}):\s+([+-]?(?:\d{1,3}(?:\.\d{3})*|\d+),\d{2})\s+EUR/g)].map(m=>({date:iso(m[1]),cents:toCents(m[2])}));
  const startDay=new Date(month+'-01T00:00:00Z');startDay.setUTCDate(0);const startDate=startDay.toISOString().slice(0,10);
  const opening=balances.filter(b=>b.date===startDate),closing=balances.filter(b=>b.date.slice(0,7)===month&&b.date>=result.map(t=>t.date).sort().at(-1));
- if(opening.length!==1||closing.length!==1)fail('Sparkassen-Salden nicht eindeutig dem Prüfmonat zugeordnet.');
+ const controls={format:'sparkasse-web-print',expectedCount:expected,parsedCount:result.length,
+  openingBalanceDate:opening.length===1?opening[0].date:null,
+  closingBalanceDate:closing.length===1?closing[0].date:null,balanceReconciled:false};
+ if(opening.length!==1||closing.length!==1){
+  return {transactions:result,issues:['Sparkassen-Salden nicht eindeutig dem Prüfmonat zugeordnet. Die Buchungen wurden ohne Saldenabstimmung übernommen.'],controls};
+ }
  const sum=result.reduce((s,t)=>s+Math.round(t.amount*100),0);
  if(opening[0].cents+sum!==closing[0].cents)fail('Sparkassen-Saldenabstimmung fehlgeschlagen. Keine automatische Verarbeitung.');
- return {transactions:result,issues:[],controls:{format:'sparkasse-web-print',expectedCount:expected,parsedCount:result.length,openingBalanceDate:opening[0].date,closingBalanceDate:closing[0].date,balanceReconciled:true}};
+ return {transactions:result,issues:[],controls:{...controls,balanceReconciled:true}};
 }
 module.exports={sparkasse};
