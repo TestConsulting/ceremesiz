@@ -166,6 +166,105 @@ const contractFieldOrder = {
   project: ['reference', 'contact', 'project', 'client', 'clientAddress', 'start', 'end', 'notice', 'hourlyRate', 'dailyRate', 'duties'],
   service: ['reference', 'project', 'client', 'clientAddress', 'start', 'end', 'extension', 'scope', 'role', 'hourlyRate', 'frameworkReference', 'duties'],
 };
+const contractKey = key => key.toLowerCase().replaceAll('ß', 'ss').replace(/[^a-z0-9]/g, '');
+const contractPersonKeys = {
+  firma: 'company', vorname: 'firstName', nachname: 'lastName', name: 'fullName', freelancername: 'fullName',
+  email: 'email', telefon: 'phone', plz: 'postcode', postleitzahl: 'postcode', ort: 'city', land: 'country',
+  strasse: 'streetOnly', hausnummer: 'houseNumber', strassehausnummer: 'street', strasseundhausnummer: 'street',
+  adresse: 'street', anschrift: 'street', strasseundnr: 'street', strassenr: 'street', hausnr: 'houseNumber',
+};
+function contractRecordValues(details, variables) {
+  const street = details.street || '';
+  const parts = street.match(/^(.+?)\s+(\d+[\p{L}]?(?:\s*[-/]\s*\d+[\p{L}]?)?(?:\s+[\p{L}])?)$/u);
+  const separateNumber = variables.some(key => contractPersonKeys[contractKey(key)] === 'houseNumber');
+  return {
+    ...details, fullName: [details.firstName, details.lastName].filter(Boolean).join(' '),
+    streetOnly: separateNumber && parts ? parts[1] : street, houseNumber: parts?.[2] || '',
+  };
+}
+
+async function viewContractConfig() {
+  const main = document.querySelector('#main');
+  main.innerHTML = head(null, 'Einstellungen', 'Vertragswesen-Konfig')
+    + '<section class="panel freelancer-contracts" data-contract-config><label class="field">Dokumenttyp<select>'
+    + Object.entries(freelancerContractNames).map(([key, name]) => '<option value="' + key + '">' + name + '</option>').join('')
+    + '</select></label><div data-config-editor></div><p data-config-status role="status"></p></section>';
+  const panel = main.querySelector('[data-contract-config]');
+  const type = panel.querySelector('select');
+  const editor = panel.querySelector('[data-config-editor]');
+  const status = panel.querySelector('[data-config-status]');
+  let generation = 0;
+  async function load() {
+    const request = ++generation, kind = type.value;
+    status.textContent = 'Konfiguration wird geladen …';
+    editor.replaceChildren();
+    try {
+      const [config, source] = await Promise.all([freelancerApi('/contract-config/' + kind), freelancerApi('/templates/' + kind)]);
+      if (request !== generation || !panel.isConnected) return;
+      const keys = source.template?.variables || contractFieldOrder[kind];
+      const label = key => source.template ? key : contractFields[key][0];
+      const variableFields = (values, placeholder = '') => '<div class="grid2">' + keys.map(key =>
+        '<label class="field">' + esc(label(key)) + '<textarea rows="2" maxlength="5000" data-config-key="' + esc(key)
+        + '" placeholder="' + placeholder + '">' + esc(values[key] || '') + '</textarea></label>').join('') + '</div>';
+      editor.innerHTML = '<form><h2>Standardwerte</h2>'
+        + (keys.length ? variableFields(config.defaults) : '<p class="muted">Lade auf der Dokumentseite eine Word-Vorlage mit Variablen hoch.</p>')
+        + '<h2>Rollenvorlagen</h2><p class="muted">Leere Rollenfelder übernehmen den Standardwert.</p>'
+        + '<div data-role-list></div><div class="actions"><button type="button" class="btn" data-add-role>Rolle hinzufügen</button>'
+        + '<button type="submit" class="btn primary">Konfiguration speichern</button></div></form>';
+      const form = editor.querySelector('form');
+      const list = form.querySelector('[data-role-list]');
+      function addRole(role) {
+        const section = document.createElement('details');
+        section.dataset.roleId = role.id;
+        section.className = 'panel';
+        section.innerHTML = '<summary>' + esc(role.name || 'Neue Rolle') + '</summary>'
+          + '<label class="field">Rollenname<input data-role-name value="' + esc(role.name) + '" maxlength="100" required></label>'
+          + variableFields(role.values, 'Standard übernehmen')
+          + '<button type="button" class="btn sm" data-remove-role>Rolle entfernen</button>';
+        const input = section.querySelector('[data-role-name]');
+        input.oninput = () => { section.querySelector('summary').textContent = input.value || 'Neue Rolle'; };
+        section.querySelector('[data-remove-role]').onclick = () => section.remove();
+        list.append(section);
+        return section;
+      }
+      for (const role of config.roles) addRole(role);
+      form.querySelector('[data-add-role]').onclick = () => {
+        if (list.children.length >= 30) { status.textContent = 'Pro Dokumenttyp sind bis zu 30 Rollen möglich.'; return; }
+        const section = addRole({ id: crypto.randomUUID(), name: '', values: {} });
+        section.open = true;
+        section.querySelector('input').focus();
+      };
+      status.textContent = '';
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const fields = inputs => Object.fromEntries([...inputs].map(input => [input.dataset.configKey, input.value]).filter(([, value]) => value !== ''));
+        const body = {
+          version: config.version,
+          defaults: fields(form.querySelectorAll(':scope > .grid2 [data-config-key]')),
+          roles: [...list.children].map(section => ({
+            id: section.dataset.roleId, name: section.querySelector('[data-role-name]').value.trim(),
+            values: fields(section.querySelectorAll('[data-config-key]')),
+          })),
+        };
+        const button = form.querySelector('[type=submit]');
+        button.disabled = true;
+        try {
+          const response = await fetch('/api/freelancers/contract-config/' + kind, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': BOOT.csrfToken },
+            body: JSON.stringify(body),
+          });
+          const saved = await response.json();
+          if (!response.ok) throw new Error(saved.error);
+          config.version = saved.version;
+          if (request === generation) status.textContent = 'Konfiguration gespeichert.';
+        } catch (error) { if (request === generation) status.textContent = error.message; }
+        finally { button.disabled = false; }
+      };
+    } catch (error) { if (request === generation) status.textContent = error.message; }
+  }
+  type.onchange = load;
+  await load();
+}
 
 function viewFreelancerContracts() {
   document.querySelector('#main').innerHTML = head('tc', 'Freelancer', 'Vertragswesen')
@@ -176,26 +275,43 @@ function viewFreelancerContracts() {
 
 async function viewFreelancerContract(type) {
   const main = document.querySelector('#main');
-  main.innerHTML = head('tc', 'Vertragswesen', freelancerContractNames[type])
+  main.innerHTML = head('tc', 'Vertragswesen', freelancerContractNames[type],
+    '<a class="btn" href="#settings-vertragswesen">Vertragswesen-Konfig</a>')
     + '<section class="panel freelancer-contracts"><div class="panel-h"><h2>Word-Vorlage</h2></div>'
     + '<p data-template-info></p><p class="muted">DOCX bis 5 MB. Schreibe Variablen als {{Firma}} oder {{ProjektName}}.</p>'
     + '<form data-template-upload><label class="field">Vorlage auswählen<input type="file" accept=".docx" required></label>'
     + '<button type="submit" class="btn">Vorlage hochladen</button></form><p data-template-status role="status"></p></section>'
     + '<section class="panel freelancer-contracts" data-contract-editor><p data-status role="status">Mitarbeiterakten werden geladen …</p>'
-    + '<form hidden><div class="grid2"><label class="field">Freelancer<select name="record" required></select></label>'
+    + '<form hidden><div class="grid2"><label class="field">Rollenvorlage<select data-contract-role></select></label>'
+    + '<label class="field">Freelancer<select name="record" required></select></label>'
     + '</div><div class="grid2 contract-fields"></div>'
-    + '<button type="submit" class="btn primary">PDF erstellen</button></form></section>';
+    + '<button type="submit" class="btn primary">PDF erstellen</button></form></section>'
+    + '<section class="panel" data-contract-history><div class="panel-h"><h2>Erstellte Dokumente</h2></div>'
+    + '<div data-history-list></div><p data-history-status role="status"></p></section>';
   const panel = main.querySelector('[data-contract-editor]');
   const form = panel.querySelector('form');
   const status = panel.querySelector('[data-status]');
   const record = form.elements.record;
+  const role = form.querySelector('[data-contract-role]');
   const container = form.querySelector('.contract-fields');
   const info = main.querySelector('[data-template-info]');
   const upload = main.querySelector('[data-template-upload]');
   const uploadStatus = main.querySelector('[data-template-status]');
   const submitButton = form.querySelector('button');
   const wordType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  let template = null, selectionRequest = 0;
+  const historyList = main.querySelector('[data-history-list]');
+  const historyStatus = main.querySelector('[data-history-status]');
+  let template = null, config, selectionRequest = 0, personLoad = Promise.resolve();
+  const inputs = () => [...container.querySelectorAll('input, textarea')];
+  const fieldKey = input => input.dataset.variable || input.name;
+  function applyDefaults(saved = {}) {
+    const roleValues = config.roles.find(entry => entry.id === role.value)?.values || {};
+    const values = { ...config.defaults, ...roleValues, ...saved };
+    for (const input of inputs()) {
+      input.value = values[fieldKey(input)] || '';
+      delete input.dataset.edited;
+    }
+  }
   function renderTemplate() {
     info.innerHTML = template
       ? 'Aktiv: <a href="/api/freelancers/templates/' + type + '/download">' + esc(template.name)
@@ -209,14 +325,10 @@ async function viewFreelancerContract(type) {
     try {
       const { details: d } = await freelancerApi('/records/' + encodeURIComponent(record.value));
       if (request !== selectionRequest || !panel.isConnected) return;
-      const values = {
-        Firma: d.company, Vorname: d.firstName, Nachname: d.lastName,
-        Name: [d.firstName, d.lastName].filter(Boolean).join(' '), EMail: d.email,
-        Telefon: d.phone, Strasse: d.street, PLZ: d.postcode, Ort: d.city, Land: d.country,
-      };
-      for (const [key, value] of Object.entries(values)) {
-        const input = container.querySelector('[data-variable="' + key + '"]');
-        if (input && !input.dataset.edited) input.value = value || '';
+      const values = contractRecordValues(d, template.variables);
+      for (const input of inputs()) {
+        const key = contractKey(fieldKey(input));
+        if (Object.hasOwn(contractPersonKeys, key) && !input.dataset.edited) input.value = values[contractPersonKeys[key]] || '';
       }
     } catch (error) { if (request === selectionRequest && panel.isConnected) status.textContent = error.message; }
   }
@@ -236,7 +348,6 @@ async function viewFreelancerContract(type) {
         label.append(input);
         return label;
       }));
-      void fillRecord();
       return;
     }
     container.innerHTML = contractFieldOrder[type].map(name => {
@@ -249,10 +360,64 @@ async function viewFreelancerContract(type) {
       return '<label class="field' + (kind === 'textarea' ? ' contract-wide' : '') + '">' + text + control + '</label>';
     }).join('');
   }
+  function loadPerson() { personLoad = fillRecord(); }
+  async function loadHistory(offset = 0) {
+    const { documents, next } = await freelancerApi('/contract-history?' + new URLSearchParams({ type, offset }));
+    if (!panel.isConnected) return;
+    historyList.querySelector('[data-history-more]')?.remove();
+    if (!offset) historyList.replaceChildren();
+    if (!documents.length && !offset) historyList.textContent = 'Für diesen Dokumenttyp wurde noch kein Dokument erstellt.';
+    for (const doc of documents) {
+      const row = document.createElement('div');
+      row.className = 'panel-h';
+      row.innerHTML = '<div><strong>' + esc(doc.freelancer) + '</strong> · ' + esc(new Date(doc.created).toLocaleString('de-DE'))
+        + '</div><div class="actions"><a class="btn sm" href="/api/freelancers/contract-history/' + encodeURIComponent(doc.id)
+        + '/download">' + esc(doc.filename) + '</a><button type="button" class="btn sm">Als Vorlage verwenden</button></div>';
+      const reuse = row.querySelector('button');
+      reuse.onclick = async () => {
+        reuse.disabled = true;
+        try {
+          const previous = await freelancerApi('/contract-history/' + encodeURIComponent(doc.id));
+          if (!panel.isConnected) return;
+          record.value = previous.recordId;
+          role.value = config.roles.some(entry => entry.id === previous.roleId) ? previous.roleId : '';
+          const sameFormat = previous.format === (template ? 'docx' : 'pdf');
+          const values = sameFormat ? Object.fromEntries(Object.entries(previous.values)
+            .filter(([key]) => !template || !Object.hasOwn(contractPersonKeys, contractKey(key)))) : {};
+          applyDefaults(values);
+          loadPerson();
+          status.textContent = sameFormat
+            ? 'Werte als neuen Entwurf geladen. Bitte prüfe Zeitraum und Konditionen.'
+            : 'Mitarbeiterakte geladen. Das frühere Dokument nutzt ein anderes Vorlagenformat.';
+          panel.scrollIntoView({ block: 'start' });
+        } catch (error) { historyStatus.textContent = error.message; }
+        finally { reuse.disabled = false; }
+      };
+      historyList.append(row);
+    }
+    if (next !== null) {
+      const more = document.createElement('button');
+      more.className = 'btn sm';
+      more.dataset.historyMore = '';
+      more.textContent = 'Weitere Dokumente';
+      more.onclick = async () => {
+        more.disabled = true;
+        try { await loadHistory(next); }
+        catch (error) { historyStatus.textContent = error.message; more.disabled = false; }
+      };
+      historyList.append(more);
+    }
+  }
   try {
-    const [records, current] = await Promise.all([freelancerApi('/records'), freelancerApi('/templates/' + type)]);
+    const [records, current, preferences] = await Promise.all([
+      freelancerApi('/records'), freelancerApi('/templates/' + type), freelancerApi('/contract-config/' + type),
+    ]);
     if (!panel.isConnected) return;
     template = current.template;
+    config = preferences;
+    role.add(new Option('Standardwerte', ''));
+    for (const entry of config.roles) role.add(new Option(entry.name, entry.id));
+    void loadHistory().catch(error => { historyStatus.textContent = error.message; });
     renderTemplate();
     upload.onsubmit = async event => {
       event.preventDefault();
@@ -269,7 +434,11 @@ async function viewFreelancerContract(type) {
         if (!response.ok) throw new Error(data.error);
         template = data.template;
         renderTemplate();
+        const existing = Object.fromEntries(inputs().filter(input => input.dataset.variable)
+          .map(input => [fieldKey(input), input.value]));
         renderFields();
+        applyDefaults(existing);
+        loadPerson();
         upload.reset();
         uploadStatus.textContent = 'Vorlage gespeichert. '
           + (template.added.length ? 'Neu: ' + template.added.join(', ') + '. ' : '')
@@ -288,24 +457,30 @@ async function viewFreelancerContract(type) {
     contractRecord = '';
     status.textContent = 'Wähle die Mitarbeiterakte aus und prüfe die Angaben vor dem Erstellen.';
     form.hidden = false;
+    role.onchange = () => { applyDefaults(); loadPerson(); };
     record.onchange = () => {
-      for (const input of container.querySelectorAll('[data-variable]')) {
+      for (const input of inputs()) if (template && Object.hasOwn(contractPersonKeys, contractKey(fieldKey(input)))) {
         input.value = '';
         delete input.dataset.edited;
       }
-      void fillRecord();
+      loadPerson();
     };
     renderFields();
+    applyDefaults();
+    loadPerson();
     form.onsubmit = async event => {
       event.preventDefault();
-      const { record: id, ...values } = Object.fromEntries(new FormData(form));
-      const configuration = template
-        ? { version: template.version, values: Object.fromEntries([...container.querySelectorAll('[data-variable]')].map(input => [input.dataset.variable, input.value])) }
-        : values;
-      const extension = template ? '.docx' : '.pdf';
       submitButton.disabled = true;
       status.textContent = 'Dokument wird erstellt …';
       try {
+        const pending = personLoad;
+        await pending;
+        if (pending !== personLoad || !panel.isConnected) return;
+        const { record: id, ...values } = Object.fromEntries(new FormData(form));
+        const configuration = template
+          ? { version: template.version, roleId: role.value, values: Object.fromEntries(inputs().map(input => [fieldKey(input), input.value])) }
+          : { ...values, roleId: role.value };
+        const extension = template ? '.docx' : '.pdf';
         const response = await fetch('/api/freelancers/records/' + encodeURIComponent(id) + (template ? '/templates/' : '/contracts/') + type, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': BOOT.csrfToken },
@@ -318,7 +493,8 @@ async function viewFreelancerContract(type) {
         link.download = freelancerContractNames[type] + extension;
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-        status.textContent = 'Dokument erstellt.';
+        status.textContent = 'Dokument erstellt und in der Historie gespeichert.';
+        void loadHistory().catch(error => { historyStatus.textContent = error.message; });
       } catch (error) { status.textContent = error.message; }
       finally { submitButton.disabled = false; }
     };

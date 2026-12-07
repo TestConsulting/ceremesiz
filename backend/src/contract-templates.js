@@ -7,6 +7,7 @@ const maxTemplateSize = 5 * 1024 * 1024;
 const docxType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const validKey = key => /^[\p{L}][\p{L}\p{N}_]{0,59}$/u.test(key)
   && !['constructor', 'prototype'].includes(key);
+const canonicalKey = key => /^eingesetzter_lunde$/i.test(key) ? 'Eingesetzter_Kunde' : key;
 
 function checkZip(bytes) {
   const end = bytes.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
@@ -45,14 +46,14 @@ function compile(bytes) {
   const doc = new Docxtemplater(zip, {
     delimiters: { start: '{{', end: '}}' }, linebreaks: true, errorLogging: false, modules: [inspector],
     parser(tag) {
-      const key = tag.trim();
+      const key = canonicalKey(tag.trim());
       if (!validKey(key)) throw Error('Platzhalter müssen die Form {{Firma}} haben.');
       return { get: data => Object.hasOwn(data, key) ? data[key] : '' };
     },
   });
   const tags = inspector.getStructuredTags();
   if (tags.some(tag => tag.module || !validKey(tag.value?.trim() || ''))) throw Error('Nur einfache Platzhalter wie {{Firma}} werden unterstützt.');
-  const variables = [...new Set(tags.map(tag => tag.value.trim()))];
+  const variables = [...new Set(tags.map(tag => canonicalKey(tag.value.trim())))];
   if (!variables.length || variables.length > 100) throw Error('Die Vorlage muss 1 bis 100 unterschiedliche Platzhalter enthalten.');
   return { doc, variables };
 }
@@ -66,17 +67,18 @@ function contractTemplates(db) {
   const save = db.prepare(`INSERT INTO freelancer_contract_templates VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(type) DO UPDATE SET version=excluded.version, name=excluded.name,
     updated=excluded.updated, variables=excluded.variables, content=excluded.content`);
-  const metadata = row => row && { version: row.version, name: row.name, updated: row.updated, variables: JSON.parse(row.variables) };
+  const readVariables = row => [...new Set(JSON.parse(row.variables).map(canonicalKey))];
+  const metadata = row => row && { version: row.version, name: row.name, updated: row.updated, variables: readVariables(row) };
   const replace = db.transaction((type, expected, name, bytes, variables) => {
     const old = find.get(type);
     if ((old?.version || 0) !== expected) return null;
     const version = expected + 1, updated = new Date().toISOString();
     save.run(type, version, name, updated, JSON.stringify(variables), bytes);
-    const previous = old ? JSON.parse(old.variables) : [];
+    const previous = old ? readVariables(old) : [];
     return { version, name, updated, variables, added: variables.filter(key => !previous.includes(key)),
       removed: previous.filter(key => !variables.includes(key)) };
   });
   return { find, metadata, replace };
 }
 
-module.exports = { compile, contractTemplates, contractTypes, docxType, maxTemplateSize };
+module.exports = { compile, contractTemplates, contractTypes, docxType, maxTemplateSize, validKey };

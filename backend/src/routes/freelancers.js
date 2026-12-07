@@ -4,6 +4,7 @@ const { requireAuthApi } = require('../middleware/auth');
 const { requireCsrf, requireSameOriginJson, requireSameOrigin } = require('../middleware/csrf');
 const { parseContract, contractPdf } = require('../freelancer-contracts');
 const { compile, contractTemplates, contractTypes, docxType, maxTemplateSize } = require('../contract-templates');
+const contractHistory = require('../contract-history');
 
 const DAY = 86400000;
 const fields = {
@@ -38,6 +39,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const router = express.Router();
   const sameOrigin = requireSameOriginJson(allowedOrigins);
   const templates = contractTemplates(db);
+  const contracts = contractHistory(db, secret);
   const key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'freelancer-record-v1', 32));
   db.exec(`
     CREATE TABLE IF NOT EXISTS freelancer_invites (
@@ -118,12 +120,48 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });
     try {
       const pdf = await contractPdf(type, values, decryptRecord(row));
-      const filename = { framework: 'Rahmenvertrag', project: 'Projekteinzelvertrag', service: 'Leistungsnachweis' }[type];
-      res.set('Content-Disposition', 'attachment; filename="' + filename + '.pdf"').type('pdf').send(pdf);
+      const saved = contracts.archive(type, id, values, 'pdf', pdf, req.body?.roleId);
+      res.attachment(saved.filename).type('pdf').send(pdf);
     } catch (error) {
       if (error.status === 422) return res.status(422).json({ error: error.message });
       next(error);
     }
+  });
+  router.get('/contract-config/:type', (req, res) => {
+    if (!contractTypes.includes(req.params.type)) return res.sendStatus(404);
+    res.json(contracts.getConfig(req.params.type));
+  });
+  router.put('/contract-config/:type', sameOrigin, requireCsrf, (req, res) => {
+    const { type } = req.params;
+    const config = req.body;
+    const validRoles = Array.isArray(config?.roles) && config.roles.length <= 30 &&
+      config.roles.every(role => role && typeof role.id === 'string' && /^[\w-]{1,64}$/.test(role.id) &&
+        typeof role.name === 'string' && role.name.trim().length > 0 && role.name.length <= 100 &&
+        contractHistory.validValues(role.values)) &&
+      new Set(config.roles.map(role => role.id)).size === config.roles.length;
+    if (!contractTypes.includes(type) || !Number.isSafeInteger(config?.version) || config.version < 0 ||
+        !contractHistory.validValues(config.defaults) || !validRoles) {
+      return res.status(400).json({ error: 'Die Einstellungen oder Rollenvorlagen sind ungültig.' });
+    }
+    const saved = contracts.saveConfig(type, config);
+    if (!saved) return res.status(409).json({ error: 'Die Konfiguration wurde geändert. Bitte neu laden.' });
+    res.json(saved);
+  });
+  router.get('/contract-history', (req, res) => {
+    const { type } = req.query, offset = Number(req.query.offset ?? 0);
+    if (!contractTypes.includes(type) || !Number.isSafeInteger(offset) || offset < 0) return res.status(400).json({ error: 'Ungültige Historienabfrage.' });
+    const documents = contracts.list(type, offset);
+    res.json({ documents: documents.slice(0, 50), next: documents.length > 50 ? offset + 50 : null });
+  });
+  router.get('/contract-history/:id', (req, res) => {
+    const row = contracts.get(req.params.id);
+    if (!row) return res.status(404).json({ error: 'Dokument nicht gefunden.' });
+    res.json({ recordId: row.record_id, format: row.filename.endsWith('.docx') ? 'docx' : 'pdf', ...contracts.values(row) });
+  });
+  router.get('/contract-history/:id/download', (req, res) => {
+    const row = contracts.get(req.params.id);
+    if (!row) return res.sendStatus(404);
+    res.attachment(row.filename).type(row.filename.endsWith('.docx') ? docxType : 'pdf').send(contracts.document(row));
   });
   router.get('/templates/:type', (req, res) => {
     if (!contractTypes.includes(req.params.type)) return res.sendStatus(404);
@@ -166,8 +204,9 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
       return res.status(400).json({ error: 'Die Eingaben passen nicht zur aktuellen Vorlage.' });
     }
     doc.render(input);
-    const name = { framework: 'Rahmenvertrag', project: 'Projekteinzelvertrag', service: 'Leistungsnachweis' }[req.params.type];
-    res.attachment(name + '.docx').type(docxType).send(doc.toBuffer());
+    const bytes = doc.toBuffer();
+    const saved = contracts.archive(req.params.type, row.id, input, 'docx', bytes, req.body?.roleId);
+    res.attachment(saved.filename).type(docxType).send(bytes);
   });
   router.post('/records/:id/review', sameOrigin, requireCsrf, (req, res) => {
     const result = db.prepare('UPDATE freelancer_records SET reviewed = COALESCE(reviewed, ?) WHERE id = ?').run(Date.now(), req.params.id);

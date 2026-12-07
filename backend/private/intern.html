@@ -850,7 +850,7 @@ function renderNav(r){
     const label=`<span class="dot" style="background:${CO[g.co].c}"></span>${esc(entry.name)}${sidebarBadge(entry)}`;
     const heading=`nav-grp-h ${entry.beta?'beta':''}`;
     return `<details class="nav-grp-fold" data-nav-group="${g.co}" ${navFolded.has(g.co)?'':'open'}><summary class="${heading}">${label}<span class="nav-grp-arrow" aria-hidden="true">›</span></summary><div class="nav-grp">${branch('group-'+g.co)}</div></details>`;
-  }).join('')+`${sidebarLink("settings","Einstellungen",r,true)}<a href="#settings-fibu" class="${r==='settings-fibu'?'on':''}" style="padding-left:30px">FiBu</a><a href="#settings-portals" class="${r==='settings-portals'?'on':''}" style="padding-left:30px">Lieferantenportale</a>${BOOT.salesPilot?`<span style="display:block;padding-left:12px">${sidebarLink("settings-vertrieb","Vertriebskonfig",r)}</span>`:""}`;
+  }).join('')+`${sidebarLink("settings","Einstellungen",r,true)}<a href="#settings-vertragswesen" class="${r==='settings-vertragswesen'?'on':''}" style="padding-left:30px">Vertragswesen-Konfig</a><a href="#settings-fibu" class="${r==='settings-fibu'?'on':''}" style="padding-left:30px">FiBu</a><a href="#settings-portals" class="${r==='settings-portals'?'on':''}" style="padding-left:30px">Lieferantenportale</a>${BOOT.salesPilot?`<span style="display:block;padding-left:12px">${sidebarLink("settings-vertrieb","Vertriebskonfig",r)}</span>`:""}`;
   const groups=[...nav.querySelectorAll('details[data-nav-group]')];
   groups.forEach(group=>group.ontoggle=()=>{if(group.isConnected)saveNavFold(groups);});
   renderFreelancerCount();
@@ -987,7 +987,7 @@ if(!emps){
 }
 
 /* ---------------- Routing ---------------- */
-const ROUTES={'vertrag-rahmen':()=>viewFreelancerContract('framework'),'vertrag-projekt':()=>viewFreelancerContract('project'),'vertrag-leistung':()=>viewFreelancerContract('service'),'freelancer-vertraege':()=>viewFreelancerContracts(),'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"settings-vertrieb":()=>viewSales("settings"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
+const ROUTES={'settings-vertragswesen':()=>viewContractConfig(),'vertrag-rahmen':()=>viewFreelancerContract('framework'),'vertrag-projekt':()=>viewFreelancerContract('project'),'vertrag-leistung':()=>viewFreelancerContract('service'),'freelancer-vertraege':()=>viewFreelancerContracts(),'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"settings-vertrieb":()=>viewSales("settings"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
 function route(){
   const h=curRoute||'dashboard';
   if(!auth.get()){location.replace('/#login');return}
@@ -1017,7 +1017,7 @@ function viewSettings(){
     const entry=sidebarEntry(kind,id,defaultName),field=`setting-${kind}-${id}`;
     return `<div class="settings-row"><label for="${field}">${esc(defaultName)}</label><input id="${field}" type="text" data-kind="${kind}" data-id="${id}" value="${esc(entry.name)}" maxlength="60" required><label class="settings-beta"><input type="checkbox" data-beta="${kind}-${id}" ${entry.beta?'checked':''}> Beta</label>${kind==='items'?placement(id):''}</div>`;
   };
-  $('#main').innerHTML=head(null,'Einstellungen','Seitenleiste verwalten','<a class="btn" href="#settings-fibu">FiBu-Konfiguration</a>')+`
+  $('#main').innerHTML=head(null,'Einstellungen','Seitenleiste verwalten','<a class="btn" href="#settings-fibu">FiBu-Konfiguration</a><a class="btn" href="#settings-vertragswesen">Vertragswesen-Konfig</a>')+`
     <form id="sidebarSettingsForm" class="panel">
       <div class="panel-h"><h2>Namen, Unterseiten und Reihenfolge</h2></div>
       <p class="muted">Diese Einstellungen gelten für alle Benutzer. Kleinere Positionswerte stehen weiter oben. Ausgeblendete Seiten bleiben über ihre direkte Adresse erreichbar.</p>

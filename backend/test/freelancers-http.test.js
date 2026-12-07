@@ -112,6 +112,30 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.match(xml, /Beispiel &amp; Partner/);
     assert.match(xml, /Neues Projekt/);
     assert.doesNotMatch(xml, /\{\{/);
+    const configRoute = api + '/contract-config/project';
+    const config = await fetch(origin + configRoute, {
+      method: 'PUT', headers: { ...reader, origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: 0, defaults: { Eingesetzter_Kunde: 'Beispielkunde' },
+        roles: [{ id: 'tester', name: 'Tester', values: { ProjektName: 'Qualitätssicherung' } }] }),
+    });
+    assert.equal(config.status, 200);
+    assert.equal((await config.json()).roles[0].name, 'Tester');
+    assert.ok(!db.prepare('SELECT payload FROM freelancer_contract_config').get().payload.includes(Buffer.from('Beispielkunde')));
+    const renamed = await (await upload(2, word('Kunde: {{Eingesetzter_Lunde}} · {{Straße_und_Hausnummer}}'))).json();
+    assert.deepEqual(renamed.template.variables, ['Eingesetzter_Kunde', 'Straße_und_Hausnummer']);
+    const replacement = { Eingesetzter_Kunde: 'Beispielkunde', Straße_und_Hausnummer: file.details.street };
+    const third = await post(render, { version: 3, values: replacement, roleId: 'tester' }, reader);
+    assert.equal(third.status, 200);
+    const thirdBytes = Buffer.from(await third.arrayBuffer());
+    assert.match(new PizZip(thirdBytes).file('word/document.xml').asText(), /Kunde: Beispielkunde/);
+    const historyUrl = origin + api + '/contract-history';
+    assert.equal((await fetch(historyUrl + '?type=project')).status, 401);
+    const { documents } = await (await fetch(historyUrl + '?type=project', { headers: reader })).json();
+    assert.equal(documents.length, 3);
+    const latest = historyUrl + '/' + documents[0].id;
+    const draft = await (await fetch(latest, { headers: creator })).json();
+    assert.deepEqual(draft, { recordId: file.id, format: 'docx', values: replacement, roleId: 'tester' });
+    assert.deepEqual(Buffer.from(await (await fetch(latest + '/download', { headers: reader })).arrayBuffer()), thirdBytes);
     assert.equal((await post(record + '/review', {}, reader)).status, 200);
     assert.deepEqual(await inboxCount(), { pending: 0 });
     const reviewed = await (await fetch(origin + record, { headers: creator })).json();
