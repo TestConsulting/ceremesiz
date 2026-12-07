@@ -2,7 +2,8 @@ const fs=require('node:fs/promises'),path=require('node:path');
 const {inside,writeVerified,fail,hash}=require('./core');
 const {cleanPath}=require('./onedrive');
 const {advance}=require('./progress');
-function cloudWorker({store,worker,ms}){
+const {amazonBusiness}=require('./amazon-business');
+function cloudWorker({store,worker,ms,amazon=amazonBusiness()}){
  const running=new Set();
  async function run(id,owner,c){
   if(running.has(id))return;running.add(id);
@@ -83,6 +84,27 @@ function cloudWorker({store,worker,ms}){
    for(const imported of store.imports(owner,job.companyId)){
     try{const {src,bytes}=await readImported(imported);await writeVerified(local.collectionFolder,path.basename(src),bytes);}
     catch(e){job.issues.push('Importbeleg '+(imported.originalName||imported.hash)+': '+(e.status?e.message:'Datei nicht lesbar. Die übrigen Belegquellen werden weiter geprüft.'));}
+   }
+   if(amazon&&job.companyId==='tc'){
+    const checkpoint=()=>require('./pause').checkpoint(job,store);
+    job.progress='Amazon Business: Rechnungen und Gutschriften werden gesucht.';
+    store.save(job);
+    try{
+     const known=new Set(snapshots.map(source=>source.hash));
+     let added=0;
+     const result=await amazon(month,async(bytes,digest)=>{
+      if(known.has(digest))return;
+      await writeVerified(local.collectionFolder,'Amazon_'+digest+'.pdf',bytes);
+      known.add(digest);
+      added++;
+     },checkpoint);
+     job.events.push({at:new Date().toISOString(),message:'Amazon Business: '+added+' neue PDF-Belege aus '+result.orders+' Bestellungen für den Abgleich bereitgestellt.'});
+     if(result.skipped)job.issues.push('Amazon Business: '+result.skipped+' Berichte oder Anhänge ohne abrufbare PDF. Später erneut prüfen.');
+    }catch(error){
+     await checkpoint();
+     const status=Number.isInteger(error.httpStatus)?' (HTTP '+error.httpStatus+')':'';
+     job.issues.push('Amazon Business: Abruf unvollständig'+status+'. Die übrigen Belegquellen werden weiter geprüft.');
+    }
    }
    job.cloudSources=snapshots;job.execution='server';store.save(job);await worker.run(id,owner,local);
   }catch(e){job=store.get(owner,id);job.issues.push(e.status?e.message:'OneDrive-Verarbeitung fehlgeschlagen. Verbindung und Berechtigungen prüfen.');job.progress='Serverprüfung angehalten';store.save(job,job.cancelRequested?'cancelled':'waiting_for_user');}
