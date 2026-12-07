@@ -129,6 +129,11 @@ textarea{resize:vertical}
 .freelancer-row small,.freelancer-row time{display:block;color:var(--muted);font-size:12px}
 .freelancer-row time{max-width:35%;text-align:right}
 
+.nav-children{display:grid;gap:2px;margin-left:12px;border-left:1px solid var(--nav-line)}
+.nav .nav-children a{padding-left:12px}
+.settings-placement{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}
+.settings-placement label{display:flex;align-items:center;gap:6px}
+.settings-placement input[type=number]{width:75px}
 .nav-grp{display:grid;gap:2px;padding:2px 0 4px}
 .nav-grp-h{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--nav-muted);padding:8px 10px;display:flex;align-items:center;gap:8px;font-weight:600}
 .nav-grp-fold > summary{cursor:pointer;list-style:none;border-radius:7px}
@@ -795,12 +800,23 @@ const CO={holding:{n:'Ceremesiz Holding',c:'var(--c-holding)'},immo:{n:'AC Immo 
 const NAV=[
   {co:'holding',items:[['fibu-holding','Finanzbuchhaltung'],['holding','Beteiligungen & Historie'],['konto','Kontoentwicklung'],['rente','Rentenstatus']]},
   {co:'immo',items:[['fibu-immo','Finanzbuchhaltung'],['portfolio','Immobilienportfolio'],['rendite','Renditekalkulation']]},
-  {co:'tc',items:[['fibu-tc','Finanzbuchhaltung'],['vertrieb','Vertrieb'],['freelancer-akten','Mitarbeiterakten'],['freelancer-vertraege','Vertragswesen'],['marketing','Marketing']]},
+  {co:'tc',items:[['vertrieb','Vertrieb'],['freelancer-vertraege','Vertragswesen'],['marketing','Marketing'],['fibu-tc','Finanzbuchhaltung'],['freelancer-akten','Mitarbeiterakten']]},
   {co:'ppt',items:[['ppt','Übersicht']]}
 ];
 const TOP_NAV=[['dashboard','Übersicht'],['freelancer-inbox','Inbox'],['board','Aufgaben']];
 const NAV_ICONS={dashboard:'⌂','freelancer-inbox':'✉',board:'▤',settings:'⚙'};
+const NAV_CHILDREN={
+  vertrieb:[['vertrieb-master','Master Template'],['vertrieb-projekte','Projekte/Freigaben']],
+  'freelancer-vertraege':[['vertrag-rahmen','Rahmenvertrag'],['vertrag-projekt','Projekteinzelvertrag'],['vertrag-leistung','Leistungsnachweis']]
+};
+const position=(items,parent)=>items.map(([id,name],index)=>({id,name,parent,order:(index+1)*10,hidden:false}));
+const NAV_PAGES=[
+  ...position(TOP_NAV,''),
+  ...NAV.flatMap(group=>position(group.items,'group-'+group.co)),
+  ...Object.entries(NAV_CHILDREN).flatMap(([parent,items])=>position(items,parent)),
+];
 let sidebarSettings=BOOT.sidebarSettings;
+const navPosition=page=>sidebarSettings.layout?.[page.id]||page;
 const sidebarEntry=(kind,id,name)=>sidebarSettings[kind][id]||{name,beta:false};
 const sidebarBadge=entry=>entry.beta?'<span class="beta-badge">Beta</span>':'';
 function sidebarLink(id,name,r,top=false){
@@ -822,12 +838,18 @@ function renderNav(r){
   const nav=$('#nav');nav.style.setProperty('--beta-color',sidebarSettings.color);
   const previous=[...nav.querySelectorAll('details[data-nav-group]')];
   if(previous.length)saveNavFold(previous);
-  nav.innerHTML=TOP_NAV.map(([id,name])=>sidebarLink(id,name,r,true)).join('')+NAV.map(g=>{
+  const branch=parent=>NAV_PAGES.filter(page=>{
+    const entry=navPosition(page);
+    return entry.parent===parent&&!entry.hidden&&(BOOT.salesPilot||!['vertrieb-master','vertrieb-projekte'].includes(page.id));
+  }).sort((a,b)=>navPosition(a).order-navPosition(b).order).map(page=>{
+    const children=branch(page.id);
+    return sidebarLink(page.id,page.name,r,parent==='')+(children?'<div class="nav-children">'+children+'</div>':'');
+  }).join('');
+  nav.innerHTML=branch('')+NAV.map(g=>{
     const entry=sidebarEntry('groups',g.co,CO[g.co].n);
     const label=`<span class="dot" style="background:${CO[g.co].c}"></span>${esc(entry.name)}${sidebarBadge(entry)}`;
     const heading=`nav-grp-h ${entry.beta?'beta':''}`;
-    const items=g.items.map(([id,name])=>id==="vertrieb"&&BOOT.salesPilot?`<span style="display:block;padding:6px 14px">Vertrieb</span><span style="display:block;padding-left:12px">${sidebarLink("vertrieb-master","Master Templates",r)}${sidebarLink("vertrieb-projekte","Projekte/Freigaben",r)}</span>`:sidebarLink(id,name,r)).join('');
-    return `<details class="nav-grp-fold" data-nav-group="${g.co}" ${navFolded.has(g.co)?'':'open'}><summary class="${heading}">${label}<span class="nav-grp-arrow" aria-hidden="true">›</span></summary><div class="nav-grp">${items}</div></details>`;
+    return `<details class="nav-grp-fold" data-nav-group="${g.co}" ${navFolded.has(g.co)?'':'open'}><summary class="${heading}">${label}<span class="nav-grp-arrow" aria-hidden="true">›</span></summary><div class="nav-grp">${branch('group-'+g.co)}</div></details>`;
   }).join('')+`${sidebarLink("settings","Einstellungen",r,true)}<a href="#settings-fibu" class="${r==='settings-fibu'?'on':''}" style="padding-left:30px">FiBu</a><a href="#settings-portals" class="${r==='settings-portals'?'on':''}" style="padding-left:30px">Lieferantenportale</a>${BOOT.salesPilot?`<span style="display:block;padding-left:12px">${sidebarLink("settings-vertrieb","Vertriebskonfig",r)}</span>`:""}`;
   const groups=[...nav.querySelectorAll('details[data-nav-group]')];
   groups.forEach(group=>group.ontoggle=()=>{if(group.isConnected)saveNavFold(groups);});
@@ -965,7 +987,7 @@ if(!emps){
 }
 
 /* ---------------- Routing ---------------- */
-const ROUTES={'freelancer-vertraege':()=>viewFreelancerContracts(),'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"settings-vertrieb":()=>viewSales("settings"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
+const ROUTES={'vertrag-rahmen':()=>viewFreelancerContract('framework'),'vertrag-projekt':()=>viewFreelancerContract('project'),'vertrag-leistung':()=>viewFreelancerContract('service'),'freelancer-vertraege':()=>viewFreelancerContracts(),'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"settings-vertrieb":()=>viewSales("settings"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
 function route(){
   const h=curRoute||'dashboard';
   if(!auth.get()){location.replace('/#login');return}
@@ -984,17 +1006,24 @@ $('#menuBtn').onclick=()=>$('#app').classList.toggle('open');
 const head=(co,crumb,title,actions='')=>`<div class="page-head"><div><div class="eyebrow">${co?`<span class="dot" style="background:${CO[co].c}"></span>${CO[co].n} · `:''}${crumb}</div><h1>${title}</h1></div><div class="actions">${actions}</div></div>`;
 
 function viewSettings(){
+  const parentOptions=[['','Hauptnavigation'],...NAV.map(g=>['group-'+g.co,CO[g.co].n]),...NAV_PAGES.map(page=>[page.id,sidebarEntry('items',page.id,page.name).name])];
+  const placement=id=>{
+    const page=NAV_PAGES.find(page=>page.id===id);
+    if(!page)return '';
+    const value=navPosition(page);
+    return `<div class="settings-placement" data-place="${id}"><label>Unter <select data-parent>${parentOptions.filter(([key])=>key!==id).map(([key,label])=>`<option value="${key}" ${key===value.parent?'selected':''}>${esc(label)}</option>`).join('')}</select></label><label>Position <input type="number" min="0" max="999" required data-order value="${value.order}"></label><label><input type="checkbox" data-hidden ${value.hidden?'checked':''}> Ausblenden</label></div>`;
+  };
   const row=(kind,id,defaultName)=>{
     const entry=sidebarEntry(kind,id,defaultName),field=`setting-${kind}-${id}`;
-    return `<div class="settings-row"><label for="${field}">${esc(defaultName)}</label><input id="${field}" type="text" data-kind="${kind}" data-id="${id}" value="${esc(entry.name)}" maxlength="60" required><label class="settings-beta"><input type="checkbox" data-beta="${kind}-${id}" ${entry.beta?'checked':''}> Beta</label></div>`;
+    return `<div class="settings-row"><label for="${field}">${esc(defaultName)}</label><input id="${field}" type="text" data-kind="${kind}" data-id="${id}" value="${esc(entry.name)}" maxlength="60" required><label class="settings-beta"><input type="checkbox" data-beta="${kind}-${id}" ${entry.beta?'checked':''}> Beta</label>${kind==='items'?placement(id):''}</div>`;
   };
   $('#main').innerHTML=head(null,'Einstellungen','Seitenleiste verwalten','<a class="btn" href="#settings-fibu">FiBu-Konfiguration</a>')+`
     <form id="sidebarSettingsForm" class="panel">
-      <div class="panel-h"><h2>Namen und Beta-Status</h2></div>
-      <p class="muted">Diese Einstellungen gelten für alle Benutzer. Andere offene Sitzungen sehen Änderungen nach dem Neuladen.</p>
+      <div class="panel-h"><h2>Namen, Unterseiten und Reihenfolge</h2></div>
+      <p class="muted">Diese Einstellungen gelten für alle Benutzer. Kleinere Positionswerte stehen weiter oben. Ausgeblendete Seiten bleiben über ihre direkte Adresse erreichbar.</p>
       <div class="settings-list">
         <h3>Allgemein</h3>${TOP_NAV.map(([id,name])=>row('items',id,name)).join('')}
-        ${NAV.map(g=>`<h3>${esc(CO[g.co].n)}</h3>${row('groups',g.co,CO[g.co].n)}${g.items.map(([id,name])=>row('items',id,name)).join('')}`).join('')}
+        ${NAV.map(g=>`<h3>${esc(CO[g.co].n)}</h3>${row('groups',g.co,CO[g.co].n)}${g.items.map(([id,name])=>row('items',id,name)+(NAV_CHILDREN[id]||[]).map(([child,label])=>row('items',child,label)).join('')).join('')}`).join('')}
         <label class="settings-color">Beta-Farbe <input type="color" id="sidebarColor" value="${esc(sidebarSettings.color)}"></label>
         <p id="sidebarSettingsError" role="alert" hidden></p>
         <div class="actions"><button type="submit" class="btn primary">Einstellungen speichern</button></div>
@@ -1003,11 +1032,14 @@ function viewSettings(){
   $('#sidebarSettingsForm').onsubmit=async e=>{
     e.preventDefault();
     const form=e.currentTarget,error=$('#sidebarSettingsError'),button=form.querySelector('button[type=submit]');
-    const payload={revision:sidebarSettings.revision,color:$('#sidebarColor').value,groups:{},items:{}};
+    const payload={revision:sidebarSettings.revision,color:$('#sidebarColor').value,groups:{},items:{},layout:{}};
     for(const input of form.querySelectorAll('input[data-kind]')){
       const name=input.value.trim();
       if(!name){error.textContent='Bitte für jeden Eintrag einen Namen eingeben.';error.hidden=false;input.focus();return}
       payload[input.dataset.kind][input.dataset.id]={name,beta:form.querySelector(`[data-beta="${input.dataset.kind}-${input.dataset.id}"]`).checked};
+    }
+    for(const entry of form.querySelectorAll('[data-place]')){
+      payload.layout[entry.dataset.place]={parent:entry.querySelector('[data-parent]').value,order:Number(entry.querySelector('[data-order]').value),hidden:entry.querySelector('[data-hidden]').checked};
     }
     error.hidden=true;button.disabled=true;
     try{

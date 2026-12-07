@@ -85,6 +85,33 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
       assert.match(contract.headers.get('content-disposition'), new RegExp(name + '\\.pdf'));
       assert.equal(Buffer.from(await contract.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
     }
+    const { word } = require('../src/sales/documents');
+    const { docxType } = require('../src/contract-templates');
+    const PizZip = require('pizzip');
+    const upload = (version, file, session = reader) => fetch(origin + api + '/templates/project?' +
+      new URLSearchParams({ name: 'Vorlage.docx', version }), {
+      method: 'PUT', headers: { ...session, origin, 'Content-Type': docxType }, body: file,
+    });
+    const first = word('Projektvertrag für {{Firma}} und {{Name}}');
+    assert.equal((await upload(0, first, { cookie: reader.cookie })).status, 403);
+    assert.equal((await upload(0, word('Ohne Variable'))).status, 422);
+    const uploaded = await upload(0, first);
+    assert.equal(uploaded.status, 200);
+    assert.deepEqual((await uploaded.json()).template.added, ['Firma', 'Name']);
+    const second = word('Projektvertrag für {{Firma}} · Projekt {{ProjektName}}');
+    assert.equal((await upload(0, second)).status, 409);
+    const updated = await (await upload(1, second)).json();
+    assert.deepEqual(updated.template.added, ['ProjektName']);
+    assert.deepEqual(updated.template.removed, ['Name']);
+    const render = record + '/templates/project';
+    const values = { Firma: 'Beispiel & Partner', ProjektName: 'Neues Projekt' };
+    assert.equal((await post(render, { version: 1, values }, reader)).status, 409);
+    const generated = await post(render, { version: 2, values }, reader);
+    assert.equal(generated.status, 200);
+    const xml = new PizZip(Buffer.from(await generated.arrayBuffer())).file('word/document.xml').asText();
+    assert.match(xml, /Beispiel &amp; Partner/);
+    assert.match(xml, /Neues Projekt/);
+    assert.doesNotMatch(xml, /\{\{/);
     assert.equal((await post(record + '/review', {}, reader)).status, 200);
     assert.deepEqual(await inboxCount(), { pending: 0 });
     const reviewed = await (await fetch(origin + record, { headers: creator })).json();

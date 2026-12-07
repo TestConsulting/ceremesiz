@@ -56,6 +56,8 @@ function createApp(options = {}) {
     return {approve,edit:approve||salesEditors.has(login)};
   };
   const normalJson=express.json({ limit: '10kb' });
+  const templateJson=express.json({ limit: '2mb' });
+  app.use('/api/freelancers/records/:id/templates/:type', templateJson);
   app.use((req,res,next)=>req.path.startsWith('/api/sales/') || /^\/api\/task-board\/?$/i.test(req.path) || req.path.startsWith('/api/fibu-runner/')||/^\/api\/fibu\/imports\/[^/]+$/.test(req.path)?next():normalJson(req,res,next));
   app.use(session({
     name: SESSION_COOKIE,

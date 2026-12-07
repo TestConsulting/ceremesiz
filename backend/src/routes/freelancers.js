@@ -1,8 +1,9 @@
 const express = require('express');
 const crypto = require('node:crypto');
 const { requireAuthApi } = require('../middleware/auth');
-const { requireCsrf, requireSameOriginJson } = require('../middleware/csrf');
+const { requireCsrf, requireSameOriginJson, requireSameOrigin } = require('../middleware/csrf');
 const { parseContract, contractPdf } = require('../freelancer-contracts');
+const { compile, contractTemplates, contractTypes, docxType, maxTemplateSize } = require('../contract-templates');
 
 const DAY = 86400000;
 const fields = {
@@ -36,6 +37,7 @@ function parseDetails(body) {
 module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl }) {
   const router = express.Router();
   const sameOrigin = requireSameOriginJson(allowedOrigins);
+  const templates = contractTemplates(db);
   const key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'freelancer-record-v1', 32));
   db.exec(`
     CREATE TABLE IF NOT EXISTS freelancer_invites (
@@ -122,6 +124,50 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
       if (error.status === 422) return res.status(422).json({ error: error.message });
       next(error);
     }
+  });
+  router.get('/templates/:type', (req, res) => {
+    if (!contractTypes.includes(req.params.type)) return res.sendStatus(404);
+    res.json({ template: templates.metadata(templates.find.get(req.params.type)) || null });
+  });
+  router.get('/templates/:type/download', (req, res) => {
+    const row = templates.find.get(req.params.type);
+    if (!row) return res.sendStatus(404);
+    res.attachment(row.name).type(docxType).send(row.content);
+  });
+  router.put('/templates/:type',
+    requireSameOrigin(allowedOrigins, docxType, 'Bitte eine DOCX-Datei senden.'), requireCsrf,
+    express.raw({ type: docxType, limit: maxTemplateSize, inflate: false }), (req, res) => {
+      const { type } = req.params;
+      const name = req.query.name;
+      const version = Number(req.query.version);
+      if (!contractTypes.includes(type) || typeof name !== 'string' || name.length > 150 ||
+          /[\\/\x00-\x1f\x7f]/.test(name) || !/\.docx$/i.test(name) ||
+          !Number.isSafeInteger(version) || version < 0 || !Buffer.isBuffer(req.body)) {
+        return res.status(400).json({ error: 'Dateiname, Dateityp oder Vorlagenversion ist ungültig.' });
+      }
+      let variables;
+      try { ({ variables } = compile(req.body)); }
+      catch { return res.status(422).json({ error: 'Die DOCX-Vorlage konnte nicht gelesen werden. Verwende einfache Platzhalter wie {{Firma}} und eine Datei ohne Makros, eingebettete Objekte oder externe Inhalte.' }); }
+      const result = templates.replace(type, version, name, req.body, variables);
+      if (!result) return res.status(409).json({ error: 'Die Vorlage wurde zwischenzeitlich geändert. Bitte neu laden.' });
+      res.json({ template: result });
+    });
+  router.post('/records/:id/templates/:type', sameOrigin, requireCsrf, (req, res) => {
+    const row = findRecord.get(req.params.id);
+    const template = templates.find.get(req.params.type);
+    if (!row || !template) return res.status(404).json({ error: 'Akte oder Vorlage wurde nicht gefunden.' });
+    if (template.version !== req.body?.version) return res.status(409).json({ error: 'Die Vorlage wurde geändert. Bitte neu laden.' });
+    const { doc, variables } = compile(template.content);
+    const input = req.body?.values;
+    if (!input || typeof input !== 'object' || Array.isArray(input) ||
+        Object.keys(input).length !== variables.length ||
+        variables.some(key => !Object.hasOwn(input, key) || typeof input[key] !== 'string' || input[key].length > 5000 ||
+          /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(input[key]))) {
+      return res.status(400).json({ error: 'Die Eingaben passen nicht zur aktuellen Vorlage.' });
+    }
+    doc.render(input);
+    const name = { framework: 'Rahmenvertrag', project: 'Projekteinzelvertrag', service: 'Leistungsnachweis' }[req.params.type];
+    res.attachment(name + '.docx').type(docxType).send(doc.toBuffer());
   });
   router.post('/records/:id/review', sameOrigin, requireCsrf, (req, res) => {
     const result = db.prepare('UPDATE freelancer_records SET reviewed = COALESCE(reviewed, ?) WHERE id = ?').run(Date.now(), req.params.id);
