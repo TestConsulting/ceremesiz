@@ -168,11 +168,36 @@ const contractFieldOrder = {
 };
 const contractKey = key => key.toLowerCase().replaceAll('ß', 'ss').replace(/[^a-z0-9]/g, '');
 const contractPersonKeys = {
-  firma: 'company', vorname: 'firstName', nachname: 'lastName', name: 'fullName', freelancername: 'fullName',
+  firma: 'company', firmaname: 'company', vorname: 'firstName', nachname: 'lastName', name: 'fullName', freelancername: 'fullName',
   email: 'email', telefon: 'phone', plz: 'postcode', postleitzahl: 'postcode', ort: 'city', land: 'country',
   strasse: 'streetOnly', hausnummer: 'houseNumber', strassehausnummer: 'street', strasseundhausnummer: 'street',
   adresse: 'street', anschrift: 'street', strasseundnr: 'street', strassenr: 'street', hausnr: 'houseNumber',
 };
+const projectRoleFields = [
+  ['Datum_Auftragsbeginn', 'Beginn des Auftrages', 'start', ['Beginn_des_Auftrages', 'Auftragsbeginn', 'Datum_Auftragsstart']],
+  ['Datum_Auftragsende', 'Datum Auftragsende', 'end', ['Ende_des_Auftrages', 'Auftragsende']],
+  ['Eingesetzter_Kunde', 'Eingesetzter Kunde', 'client', ['Eingesetzter_Lunde', 'Endkunde']],
+  ['Kunde_Adresse', 'Kundenadresse', 'clientAddress', ['Adresse_des_Endkunden']],
+  ['Projektbeschreibung', 'Projektbeschreibung', 'project', ['Projektbezeichnung']],
+  ['Aufgaben', 'Aufgaben', 'duties', []],
+  ['TestConsulting_Projektnummer', 'TestConsulting-Projektnummer', 'reference', ['Projektnummer']],
+  ['Tagessatz', 'Tagessatz (EUR zzgl. USt.)', 'dailyRate', ['Tagessatz_EUR']],
+  ['Stundensatz', 'Stundensatz (EUR zzgl. USt.)', 'hourlyRate', ['Stundensatz_EUR']],
+];
+const projectPersonFields = [
+  ['Firma_Name', 'Firma'], ['Strasse_Hausnummer', 'Straße und Hausnummer'], ['Ort', 'Ort'],
+  ['PLZ', 'PLZ'], ['Vorname', 'Vorname'], ['Nachname', 'Nachname'],
+];
+const projectField = key => projectRoleFields.find(([id, , pdf, aliases]) =>
+  [id, pdf, ...aliases].some(alias => contractKey(alias) === contractKey(key)));
+function projectValues(values) {
+  const mapped = { ...values };
+  for (const [key, value] of Object.entries(values)) {
+    const field = projectField(key);
+    if (field && !Object.hasOwn(values, field[0])) mapped[field[0]] = value;
+  }
+  return mapped;
+}
 function contractRecordValues(details, variables) {
   const street = details.street || '';
   const parts = street.match(/^(.+?)\s+(\d+[\p{L}]?(?:\s*[-/]\s*\d+[\p{L}]?)?(?:\s+[\p{L}])?)$/u);
@@ -201,8 +226,16 @@ async function viewContractConfig() {
     try {
       const [config, source] = await Promise.all([freelancerApi('/contract-config/' + kind), freelancerApi('/templates/' + kind)]);
       if (request !== generation || !panel.isConnected) return;
-      const keys = source.template?.variables || contractFieldOrder[kind];
-      const label = key => source.template ? key : contractFields[key][0];
+      const sourceKeys = source.template?.variables || contractFieldOrder[kind];
+      const keys = kind === 'project'
+        ? [...projectRoleFields.map(([key]) => key), ...sourceKeys.filter(key =>
+          !projectField(key) && !Object.hasOwn(contractPersonKeys, contractKey(key)))]
+        : sourceKeys;
+      const label = key => (kind === 'project' && projectField(key)?.[1]) || contractFields[key]?.[0] || key;
+      if (kind === 'project') {
+        config.defaults = projectValues(config.defaults);
+        for (const role of config.roles) role.values = projectValues(role.values);
+      }
       const variableFields = (values, placeholder = '') => '<div class="grid2">' + keys.map(key =>
         '<label class="field">' + esc(label(key)) + '<textarea rows="2" maxlength="5000" data-config-key="' + esc(key)
         + '" placeholder="' + placeholder + '">' + esc(values[key] || '') + '</textarea></label>').join('') + '</div>';
@@ -306,9 +339,13 @@ async function viewFreelancerContract(type) {
   const fieldKey = input => input.dataset.variable || input.name;
   function applyDefaults(saved = {}) {
     const roleValues = config.roles.find(entry => entry.id === role.value)?.values || {};
-    const values = { ...config.defaults, ...roleValues, ...saved };
+    const values = type === 'project'
+      ? { ...projectValues(config.defaults), ...projectValues(roleValues), ...projectValues(saved) }
+      : { ...config.defaults, ...roleValues, ...saved };
     for (const input of inputs()) {
-      input.value = values[fieldKey(input)] || '';
+      const key = fieldKey(input);
+      const canonical = type === 'project' ? projectField(key)?.[0] : null;
+      input.value = (canonical ? values[canonical] ?? values[key] : values[key]) || '';
       delete input.dataset.edited;
     }
   }
@@ -321,11 +358,11 @@ async function viewFreelancerContract(type) {
   }
   async function fillRecord() {
     const request = ++selectionRequest;
-    if (!template || !record.value) return;
+    if ((!template && type !== 'project') || !record.value) return;
     try {
       const { details: d } = await freelancerApi('/records/' + encodeURIComponent(record.value));
       if (request !== selectionRequest || !panel.isConnected) return;
-      const values = contractRecordValues(d, template.variables);
+      const values = contractRecordValues(d, template?.variables || []);
       for (const input of inputs()) {
         const key = contractKey(fieldKey(input));
         if (Object.hasOwn(contractPersonKeys, key) && !input.dataset.edited) input.value = values[contractPersonKeys[key]] || '';
@@ -333,13 +370,28 @@ async function viewFreelancerContract(type) {
     } catch (error) { if (request === selectionRequest && panel.isConnected) status.textContent = error.message; }
   }
   function renderFields() {
+    const addRecordFields = () => {
+      if (type !== 'project') return;
+      const existing = new Set(inputs().map(input => contractKey(fieldKey(input))));
+      for (const [key, title] of projectPersonFields) {
+        if (existing.has(contractKey(key))) continue;
+        const label = document.createElement('label');
+        label.className = 'field';
+        label.textContent = title;
+        const input = document.createElement('input');
+        input.dataset.variable = key;
+        input.readOnly = true;
+        label.append(input);
+        container.append(label);
+      }
+    };
     if (template) {
       const previous = new Map([...container.querySelectorAll('[data-variable]')].map(input => [input.dataset.variable, input]));
       container.replaceChildren(...template.variables.map(key => {
-        if (previous.has(key)) return previous.get(key).parentElement;
+        if (previous.has(key) && !previous.get(key).readOnly) return previous.get(key).parentElement;
         const label = document.createElement('label');
         label.className = 'field';
-        label.textContent = key;
+        label.textContent = (type === 'project' && projectField(key)?.[1]) || key;
         const input = document.createElement('textarea');
         input.rows = 2;
         input.maxLength = 5000;
@@ -348,6 +400,7 @@ async function viewFreelancerContract(type) {
         label.append(input);
         return label;
       }));
+      addRecordFields();
       return;
     }
     container.innerHTML = contractFieldOrder[type].map(name => {
@@ -359,6 +412,7 @@ async function viewFreelancerContract(type) {
           + (kind === 'optional' ? '' : ' required') + (name.endsWith('Rate') ? ' inputmode="decimal"' : '') + '>';
       return '<label class="field' + (kind === 'textarea' ? ' contract-wide' : '') + '">' + text + control + '</label>';
     }).join('');
+    addRecordFields();
   }
   function loadPerson() { personLoad = fillRecord(); }
   async function loadHistory(offset = 0) {
@@ -459,7 +513,7 @@ async function viewFreelancerContract(type) {
     form.hidden = false;
     role.onchange = () => { applyDefaults(); loadPerson(); };
     record.onchange = () => {
-      for (const input of inputs()) if (template && Object.hasOwn(contractPersonKeys, contractKey(fieldKey(input)))) {
+      for (const input of inputs()) if (Object.hasOwn(contractPersonKeys, contractKey(fieldKey(input)))) {
         input.value = '';
         delete input.dataset.edited;
       }
@@ -478,7 +532,7 @@ async function viewFreelancerContract(type) {
         if (pending !== personLoad || !panel.isConnected) return;
         const { record: id, ...values } = Object.fromEntries(new FormData(form));
         const configuration = template
-          ? { version: template.version, roleId: role.value, values: Object.fromEntries(inputs().map(input => [fieldKey(input), input.value])) }
+          ? { version: template.version, roleId: role.value, values: Object.fromEntries(inputs().filter(input => !input.readOnly).map(input => [fieldKey(input), input.value])) }
           : { ...values, roleId: role.value };
         const extension = template ? '.docx' : '.pdf';
         const response = await fetch('/api/freelancers/records/' + encodeURIComponent(id) + (template ? '/templates/' : '/contracts/') + type, {
