@@ -3,6 +3,7 @@
 
 const workspaceTypes = { framework: 'Rahmenvertrag', project: 'Projekteinzelvertrag', service: 'Leistungsschein' };
 const workspaceStatuses = { draft: 'Entwurf', complete: 'Erledigt', sent: 'Zur Signatur versandt', signed: 'Signiert' };
+const serviceNumberOrder = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 const workspacePerson = {
   Freelancer_Firmenname: 'company', Freelancer_Vorname: 'firstName', Freelancer_Nachname: 'lastName',
   Freelancer_Strasse_Hausnummer: 'street', Freelancer_Ort: 'city', Freelancer_PLZ: 'postcode',
@@ -106,6 +107,7 @@ function viewContractWorkspace(settings = false) {
   const message = shell.querySelector('[role=status]');
   const content = shell.querySelector('[data-workspace]');
   let records = [], documents = [], recordId = '', section = 'records', filter = '', search = '', statusFilter = '', generation = 0;
+  let serviceOrder = 'ascending';
   let frameUrl, frameOwner, observer;
   const clearPreview = () => {
     if (frameUrl) URL.revokeObjectURL(frameUrl);
@@ -133,6 +135,7 @@ function viewContractWorkspace(settings = false) {
     edit: '<path d="M12 5H5v15h15v-7m-9 2 1-4 7-7 3 3-7 7-4 1Z"/>',
     done: '<path d="m5 12 4 4L19 6"/>',
     delete: '<path d="M3 6h18M9 6V3h6v3m4 0-1 14H6L5 6m5 4v6m4-6v6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
     move: '<circle cx="9" cy="5" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="19" r="1"/>',
   };
   function docAction(action, label, doc, pressed) {
@@ -147,8 +150,9 @@ function viewContractWorkspace(settings = false) {
     return '<label class="contract-status" data-state="' + esc(doc.status) + '"><select aria-label="Dokumentstatus" data-status="' +
       esc(doc.id) + '">' + workspaceOptions(workspaceStatuses, doc.status) + '</select></label>';
   }
-  function documentActions(doc) {
+  function documentActions(doc, fromServices = false) {
     return '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) +
+      (fromServices && !doc.uploaded ? docAction('plus', 'Neuen Leistungsschein aus diesem erstellen', doc) : '') +
       docAction('rename', doc.type === 'service' ? 'Leistungsschein bearbeiten' : 'Dateiname und Zeitraum bearbeiten', doc) +
       (doc.status === 'draft' && !doc.uploaded ? docAction('edit', 'Entwurf bearbeiten', doc) : '') +
       (doc.uploaded ? docAction('delete', 'Hochgeladene Datei löschen', doc) : '') +
@@ -168,15 +172,22 @@ function viewContractWorkspace(settings = false) {
 
   function serviceTable(services, recordsById) {
     if (!services.length) return '';
+    const direction = serviceOrder === 'ascending' ? 1 : -1;
+    const sorted = [...services].sort((a, b) => {
+      if (!a.serviceNumber || !b.serviceNumber) return Number(!a.serviceNumber) - Number(!b.serviceNumber);
+      return direction * serviceNumberOrder.compare(a.serviceNumber, b.serviceNumber);
+    });
     return '<div class="contract-table-scroll"><table class="contract-service-table"><thead><tr>' +
-      '<th scope="col">Leistungsscheinnummer</th><th scope="col">Projektmitarbeiter</th><th scope="col">Dokument</th>' +
+      '<th scope="col" aria-sort="' + serviceOrder + '"><button class="contract-sort" type="button" data-action="sort-services">' +
+      'Leistungsscheinnummer <span aria-hidden="true">' + (direction > 0 ? '↑' : '↓') + '</span></button></th>' +
+      '<th scope="col">Projektmitarbeiter</th><th scope="col">Dokument</th>' +
       '<th scope="col">Zeitraum</th><th scope="col">Status</th><th scope="col">Aktionen</th></tr></thead><tbody>' +
-      services.map(doc => '<tr><td class="contract-service-number">' + (doc.serviceNumber ? esc(doc.serviceNumber) : '–') +
+      sorted.map(doc => '<tr><td class="contract-service-number">' + (doc.serviceNumber ? esc(doc.serviceNumber) : '–') +
         '</td><td>' + button('person', recordsById.get(doc.recordId).name, doc.recordId) +
         '</td><td class="contract-service-filename"><strong>' + esc(doc.filename) + '</strong><small>' +
         (doc.uploaded ? 'Hochgeladen · ' : '') + esc(new Date(doc.created).toLocaleDateString('de-DE')) +
         '</small></td><td><span class="contract-period" data-empty="' + !(doc.period?.start || doc.period?.end) + '">' +
-        esc(periodLabel(doc.period)) + '</span></td><td>' + documentStatus(doc) + '</td><td>' + documentActions(doc) + '</td></tr>').join('') +
+        esc(periodLabel(doc.period)) + '</span></td><td>' + documentStatus(doc) + '</td><td>' + documentActions(doc, true) + '</td></tr>').join('') +
       '</tbody></table></div>';
   }
 
@@ -189,7 +200,7 @@ function viewContractWorkspace(settings = false) {
     scene('<header class="contract-toolbar"><div class="contract-tabs" aria-label="Ansicht">' +
       '<button class="btn" type="button" data-action="records" aria-pressed="' + !inServices + '">Projektmitarbeiter</button>' +
       '<button class="btn" type="button" data-action="services" aria-pressed="' + inServices + '">Leistungsscheine</button>' +
-      '</div>' + button('add-person', '+ Projektmitarbeiter') + '</header>' +
+      '</div>' + (inServices ? button('new-service', '+ Leistungsschein') : button('add-person', '+ Projektmitarbeiter')) + '</header>' +
       '<div class="contract-filter"><label>Suche <input type="search" data-search placeholder="' +
       (inServices ? 'Nummer, Name, E-Mail oder Dateiname' : 'Name oder E-Mail') + '" value="' + esc(search) + '"></label>' +
       '<label>Beschäftigungsart <select data-filter>' + workspaceOptions({ '': 'Alle', ...employmentLabels }, filter) +
@@ -226,6 +237,25 @@ function viewContractWorkspace(settings = false) {
           '<span class="contract-person-count">' + (counts.get(record.id) || 0) + ' Dok.</span>' +
           button('person', 'Öffnen', record.id) + '</article>').join('')) +
       (data.length ? '' : '<p class="contract-empty">Keine Treffer.</p>');
+  }
+  function createService() {
+    if (!records.length) {
+      message.textContent = 'Lege zuerst einen Projektmitarbeiter an.';
+      return;
+    }
+    scene('<div class="contract-actions">' + button('back', 'Zurück zu den Leistungsscheinen') + '<h2>Neuer Leistungsschein</h2></div>' +
+      '<form class="contract-document-details"><label for="service-person">Projektmitarbeiter</label><select id="service-person" name="person" required>' +
+      workspaceOptions({ '': 'Auswählen', ...Object.fromEntries(records.map(record =>
+        [record.id, record.email ? record.name + ' · ' + record.email : record.name])) }, '') +
+      '</select><button class="btn primary" type="submit">Leistungsschein erstellen</button></form>');
+    const form = content.querySelector('form');
+    form.elements.person.focus();
+    form.onsubmit = async event => {
+      event.preventDefault();
+      recordId = form.elements.person.value;
+      try { await editor('service', undefined, 0, { fromServices: true }); }
+      catch (error) { message.textContent = error.message; }
+    };
   }
   function addPerson() {
     scene(button('back', 'Übersicht') + manualEmployeeForm());
@@ -306,14 +336,15 @@ function viewContractWorkspace(settings = false) {
       finally { event.submitter.disabled = false; }
     };
   }
-  async function editor(type, draftId, selectedVersion) {
+  async function editor(type, draftId, selectedVersion, { fromServices = false, sourceId } = {}) {
     const selectedRecord = recordId;
     const run = scene('<p>Vorlagen werden geladen …</p>');
-    const [templates, config, details, draft] = await Promise.all([
+    const [templates, config, details, draft, source] = await Promise.all([
       workspaceRequest('/workspace/templates/' + type),
       workspaceRequest('/contract-config/' + type),
       settings ? null : workspaceRequest('/records/' + selectedRecord),
       draftId ? workspaceRequest('/contract-history/' + draftId) : null,
+      sourceId ? workspaceRequest('/contract-history/' + sourceId) : null,
     ]);
     if (run !== generation || !shell.isConnected) return;
     let active = templates.find(item => item.version === (selectedVersion ?? draft?.templateVersion))
@@ -323,8 +354,9 @@ function viewContractWorkspace(settings = false) {
     const reuseSources = documents.filter(doc => doc.type === type &&
       (type === 'project' || (doc.recordId === selectedRecord && !doc.uploaded)));
     const namesById = new Map(records.map(record => [record.id, record.name]));
-    scene('<div class="contract-actions">' + button('back', 'Zurück') + '<h2>' + workspaceTypes[type] +
-      '</h2></div><div class="contract-actions"><label>Word-Vorlage <select data-template>' +
+    scene('<div class="contract-actions">' + (fromServices ? button('services', 'Zurück zu den Leistungsscheinen') : button('back', 'Zurück')) +
+      '<h2>' + workspaceTypes[type] + '</h2>' + (fromServices && details ? '<span>' + esc(details.name) + '</span>' : '') +
+      '</div><div class="contract-actions"><label>Word-Vorlage <select data-template>' +
       templates.map(item => '<option value="' + item.version + '"' + (item === active ? ' selected' : '') + '>' + esc(item.name) + '</option>').join('') +
       '</select></label>' + (draft ? button('current-layout', 'Aktuelles Layout übernehmen') : '') +
       (!settings && !draftId ? '<label>Aus vorhandenem Dokument <select data-reuse>' + workspaceOptions({
@@ -358,6 +390,12 @@ function viewContractWorkspace(settings = false) {
       }, 700);
     }
     let draftValues = { ...draft?.values };
+    if (source?.recordId === selectedRecord) {
+      draftValues = Object.fromEntries(Object.entries(source.values).filter(([key]) =>
+        workspaceFieldId('service', key) !== 'leistungsscheinnummer' && key !== 'reference'));
+      // Beim Kopieren eines Leistungsscheins wird seine Nummer nicht wiederverwendet.
+      draftValues.Leistungsschein_Nummer = '';
+    }
     function renderFields(saved, retained) {
       const presets = config.defaults;
       const personValues = details && contractRecordValues(details.details, active.variables);
@@ -459,7 +497,7 @@ function viewContractWorkspace(settings = false) {
           await workspaceRequest('/workspace/records/' + selectedRecord + '/' + type, { method: 'POST',
             body: { version: active.version, values: values(), filename: form.elements.filename.value, documentId: draftId, status: submit.value } });
           await load();
-          if (form.isConnected) person(selectedRecord);
+          if (form.isConnected) { if (fromServices) dashboard(); else person(selectedRecord); }
         }
       } catch (error) { message.textContent = error.message; }
       finally { for (const control of form.querySelectorAll('button')) control.disabled = false; }
@@ -563,6 +601,16 @@ function viewContractWorkspace(settings = false) {
       if (action === 'records' || action === 'services') { section = action; dashboard(); }
       if (action === 'person') person(value);
       if (action === 'add-person') addPerson();
+      if (action === 'new-service') createService();
+      if (action === 'plus' && doc?.type === 'service' && !doc.uploaded) {
+        recordId = doc.recordId;
+        await editor('service', undefined, 0, { fromServices: true, sourceId: doc.id });
+      }
+      if (action === 'sort-services') {
+        serviceOrder = serviceOrder === 'ascending' ? 'descending' : 'ascending';
+        renderResults();
+        content.querySelector('[data-action="sort-services"]')?.focus();
+      }
       if (action === 'upload-document') content.querySelector('[data-document-file="' + value + '"]').click();
       if (action === 'new' || action === 'configure') await editor(value);
       if (action === 'open') await openDocument(value);
