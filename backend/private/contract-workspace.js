@@ -61,6 +61,9 @@ function serviceCopyValues(values) {
 const reusableProjectFields = new Set(Object.keys(workspaceLegacy)
   .filter(key => !key.startsWith('Leistungsschein_')).map(contractKey));
 
+const reusableServiceFields = new Set([...Object.keys(workspaceLegacy)
+  .filter(key => key.startsWith('Leistungsschein_') || key.startsWith('Endkunde_')), 'Endkunde_Kurzname'].map(contractKey));
+
 const contractDate = iso => iso.split('-').reverse().join('.');
 
 function periodLabel(period) {
@@ -464,18 +467,27 @@ function viewContractWorkspace(settings = false) {
       || templates.find(item => item.version === 0) || templates[0];
     let timer;
     const reuseSources = documents.filter(doc => doc.type === type &&
-      (type === 'project' || (doc.recordId === selectedRecord && !doc.uploaded)));
+      (type === 'project' || type === 'service' || (doc.recordId === selectedRecord && !doc.uploaded)));
     const namesById = new Map(records.map(record => [record.id, record.name]));
+    const normalizeSearch = value => value.toLocaleLowerCase('de').normalize('NFD').replace(/\p{M}/gu, '');
+    const reuseLabels = reuseSources.map(doc => [doc.id, [
+      doc.filename, namesById.get(doc.recordId), doc.serviceNumber, new Date(doc.created).toLocaleDateString('de-DE'),
+      workspaceStatuses[doc.status], type === 'service' && doc.uploaded ? 'Hochgeladen' : '',
+    ].filter(Boolean).join(' · ')]);
+    const reuseOptions = (query, selected) => {
+      const terms = normalizeSearch(query).trim().split(/\s+/);
+      const matches = reuseLabels.filter(([, label]) => terms.every(term => normalizeSearch(label).includes(term)));
+      return workspaceOptions({ '': matches.length ? 'Auswählen' : 'Keine passenden Dokumente',
+        ...Object.fromEntries(matches) }, selected);
+    };
     scene('<div class="contract-actions">' + (fromServices ? button('services', 'Zurück zu den Leistungsscheinen') : button('back', 'Zurück')) +
       '<h2>' + workspaceTypes[type] + '</h2>' + (fromServices && details ? '<span>' + esc(details.name) + '</span>' : '') +
       '</div><div class="contract-actions"><label>Word-Vorlage <select data-template>' +
       templates.map(item => '<option value="' + item.version + '"' + (item === active ? ' selected' : '') + '>' + esc(item.name) + '</option>').join('') +
       '</select></label>' + (draft ? button('current-layout', 'Aktuelles Layout übernehmen') : '') +
-      (!settings && !draftId ? '<label>Aus vorhandenem Dokument <select data-reuse>' + workspaceOptions({
-        '': 'Auswählen', ...Object.fromEntries(reuseSources.map(doc => [doc.id, [
-          doc.filename, namesById.get(doc.recordId), new Date(doc.created).toLocaleDateString('de-DE'), workspaceStatuses[doc.status],
-        ].filter(Boolean).join(' · ')])),
-      }, '') + '</select></label><a class="btn" target="_blank" rel="noopener" data-reference hidden>Referenz ansehen</a>' : '') +
+      (!settings && !draftId ? (type === 'service' ?
+        '<label>Leistungsscheine suchen <input type="search" data-reuse-search placeholder="Name, Datei oder Nummer"></label>' : '') +
+        '<label>Aus vorhandenem Dokument <select data-reuse>' + reuseOptions('', '') + '</select></label><a class="btn" target="_blank" rel="noopener" data-reference hidden>Referenz ansehen</a>' : '') +
       (settings ? '<label>Word-Vorlage hochladen <input type="file" accept=".docx" data-upload></label>' : '') +
       '</div><div class="contract-editor"><section><p data-preview-status></p><iframe title="PDF-Live-Vorschau"></iframe></section>' +
       '<form>' + (settings ? '<h3>Standardwerte</h3>' : '<label>Dateiname <input name="filename" maxlength="120" required value="' +
@@ -588,6 +600,12 @@ function viewContractWorkspace(settings = false) {
       message.textContent = 'Aktuelles Layout geladen. Speichere den Entwurf, um es zu übernehmen.';
     };
     const reuse = content.querySelector('[data-reuse]');
+    const reuseSearch = content.querySelector('[data-reuse-search]');
+    if (reuseSearch) reuseSearch.oninput = () => {
+      const selected = reuse.value;
+      reuse.innerHTML = reuseOptions(reuseSearch.value, selected);
+      if (!reuse.value) content.querySelector('[data-reference]').hidden = true;
+    };
     if (reuse) reuse.onchange = async () => {
       const reference = content.querySelector('[data-reference]');
       const source = reuseSources.find(doc => doc.id === reuse.value);
@@ -596,9 +614,14 @@ function viewContractWorkspace(settings = false) {
       reference.href = '/api/freelancers/workspace/documents/' + encodeURIComponent(source.id) + '/pdf';
       if (source.uploaded) {
         const dates = {};
-        if (source.period?.start) dates.Freelancer_Beginn_des_Auftrages = source.period.start;
-        if (source.period?.end) dates.Freelancer_Ende_des_Auftrages = source.period.end;
-        renderFields(dates, values());
+        serviceCopy = type === 'service';
+        if (serviceCopy) {
+          if (source.period?.start || source.period?.end) dates.Leistungsschein_Projektbeginn_Projektende = periodLabel(source.period);
+        } else {
+          if (source.period?.start) dates.Freelancer_Beginn_des_Auftrages = source.period.start;
+          if (source.period?.end) dates.Freelancer_Ende_des_Auftrages = source.period.end;
+        }
+        renderFields(serviceCopy ? serviceCopyValues(dates) : dates, values());
         message.textContent = Object.keys(dates).length ?
           'Vertragszeitraum übernommen. Die hochgeladene Datei steht als Referenz bereit.' :
           'Die hochgeladene Datei steht als Referenz bereit.';
@@ -607,8 +630,9 @@ function viewContractWorkspace(settings = false) {
       try {
         const previous = await workspaceRequest('/contract-history/' + source.id);
         if (!form.isConnected || reuse.value !== source.id) return;
+        const reusableFields = type === 'service' ? reusableServiceFields : reusableProjectFields;
         const copied = previous.recordId === selectedRecord ? previous.values :
-          Object.fromEntries(Object.entries(previous.values).filter(([key]) => reusableProjectFields.has(workspaceFieldId(type, key))));
+          Object.fromEntries(Object.entries(previous.values).filter(([key]) => reusableFields.has(workspaceFieldId(type, key))));
         serviceCopy = type === 'service';
         renderFields(serviceCopy ? serviceCopyValues(copied) : copied, values());
         message.textContent = previous.recordId === selectedRecord ? 'Dokumentwerte übernommen.' : 'Projektwerte übernommen.';
