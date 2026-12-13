@@ -251,12 +251,13 @@ function viewContractWorkspace(settings = false) {
     return '<label class="contract-status" data-state="' + esc(doc.status) + '"><select aria-label="Dokumentstatus" data-status="' +
       esc(doc.id) + '">' + workspaceOptions(workspaceStatuses, doc.status) + '</select></label>';
   }
+  const canDeleteDocument = doc => Boolean(doc && (doc.uploaded || doc.status === 'draft'));
   function documentActions(doc, fromServices = false) {
     return '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) +
       (fromServices && !doc.uploaded ? docAction('plus', 'Neuen Leistungsschein aus diesem erstellen', doc) : '') +
       docAction('rename', doc.type === 'service' ? 'Leistungsschein bearbeiten' : 'Dateiname und Zeitraum bearbeiten', doc) +
       (doc.status === 'draft' && !doc.uploaded ? docAction('edit', 'Entwurf bearbeiten', doc) : '') +
-      (doc.uploaded ? docAction('delete', 'Hochgeladene Datei löschen', doc) : '') +
+      (canDeleteDocument(doc) ? docAction('delete', doc.uploaded ? 'Hochgeladene Datei löschen' : 'Entwurf löschen', doc) : '') +
       docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>';
   }
   function docCard(doc, movable = false) {
@@ -762,7 +763,7 @@ function viewContractWorkspace(settings = false) {
       if (action === 'new' || action === 'configure') await editor(value);
       if (action === 'open') await openDocument(value);
       if (action === 'rename' && doc) editDocumentDetails(doc);
-      if (action === 'delete' && doc?.uploaded) {
+      if (action === 'delete' && canDeleteDocument(doc)) {
         if (!window.confirm('„' + doc.filename + '“ endgültig aus der Akte löschen?')) return;
         target.disabled = true;
         try {

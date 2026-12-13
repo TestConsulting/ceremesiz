@@ -240,10 +240,6 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.equal((await updateWorkspace('/records/' + employee.id + '/project/order', {
       documentId: oldest, anchor: newest, before: false,
     })).status, 409);
-    const deleteGenerated = await fetch(origin + workspace + '/documents/' + oldDraft.id, {
-      method: 'DELETE', headers: { ...reader, origin, 'Content-Type': 'application/json' }, body: '{}',
-    });
-    assert.equal(deleteGenerated.status, 404);
     const migratedCard = (await listWorkspace()).documents.find(doc => doc.id === oldDraft.id);
     assert.deepEqual(migratedCard.period, { start: '2027-01-01', end: '2027-06-30', manual: false });
     const withBullets = await (await fetch(historyUrl + '/' + oldDraft.id + '/download', { headers: reader })).arrayBuffer();
@@ -251,6 +247,13 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.match(bulletXml, /• Dokumentation[\s\S]*?<w:br\s*\/>[\s\S]*?• Testplanung/);
     assert.equal(migrated.values.Endkunde_Firmenname, replacement.Eingesetzter_Kunde);
     assert.equal(migrated.values.Straße_und_Hausnummer, replacement.Straße_und_Hausnummer);
+    const deleteDocument = id => fetch(origin + workspace + '/documents/' + id, {
+      method: 'DELETE', headers: { ...reader, origin, 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal((await deleteDocument(oldDraft.id)).status, 200);
+    assert.equal((await listWorkspace()).documents.some(doc => doc.id === oldDraft.id), false);
+    assert.equal((await fetch(historyUrl + '/' + oldDraft.id + '/download', { headers: reader })).status, 404);
+    assert.equal(db.prepare('SELECT id FROM freelancer_contract_order WHERE id=?').get(oldDraft.id), undefined);
     const serviceValues = Object.fromEntries(bundled.variables.map(key => [key, '']));
     const richDescription = 'astra-service:1:' + JSON.stringify([
       ['', [1, 'Fett & sicher'], [0, ' und '], [2, 'Kursivwort']],
@@ -271,6 +274,7 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const history = (await listWorkspace()).documents.filter(item => item.id === serviceId);
     assert.equal(history.length, 1);
     assert.equal(history[0].status, 'signed');
+    assert.equal((await deleteDocument(serviceId)).status, 409);
     assert.equal(history[0].done, 1);
     assert.equal(history[0].serviceNumber, 'LS-2026-03');
     const serviceDetails = body => updateWorkspace('/documents/' + serviceId + '/details', {

@@ -265,16 +265,20 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
       name: row.name, version: row.version, variables: Array.isArray(row.variables) ? row.variables : templates.metadata(row).variables,
     })));
   });
-  const removeUpload = db.transaction(id => {
-    if (!uploaded.get(id)) return false;
+  const documentExists = db.prepare('SELECT id FROM freelancer_contract_history WHERE id=?');
+  const removeDocument = db.transaction(id => {
+    if (!documentExists.get(id)) return 404;
+    if (!uploaded.get(id) && selectWorkflow.get(id)?.status !== 'draft') return 409;
     db.prepare('DELETE FROM freelancer_contract_uploads WHERE id=?').run(id);
     db.prepare('DELETE FROM freelancer_contract_workflow WHERE id=?').run(id);
     db.prepare('DELETE FROM freelancer_contract_order WHERE id=?').run(id);
     db.prepare('DELETE FROM freelancer_contract_history WHERE id=?').run(id);
-    return true;
+    return 200;
   });
   router.delete('/workspace/documents/:id', sameOrigin, requireCsrf, (req, res) => {
-    if (!removeUpload(req.params.id)) return res.status(404).json({ error: 'Keine hochgeladene Datei gefunden.' });
+    const result = removeDocument(req.params.id);
+    if (result === 404) return res.status(404).json({ error: 'Dokument nicht gefunden.' });
+    if (result === 409) return res.status(409).json({ error: 'Nur hochgeladene Dateien und erstellte Entwürfe können gelöscht werden.' });
     res.json({ ok: true });
   });
   router.put('/workspace/documents/:id', sameOrigin, requireCsrf, (req, res) => {
