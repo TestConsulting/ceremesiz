@@ -1,4 +1,4 @@
-/* global BOOT, esc, head, contractKey, contractPersonKeys, contractRecordValues, contractRecord, manualEmployeeForm, bindManualEmployeeForm */
+/* global BOOT, esc, head, contractKey, contractPersonKeys, contractRecordValues, contractRecord, manualEmployeeForm, bindManualEmployeeForm, bdApplyFormat, bdFormats */
 'use strict';
 
 const workspaceTypes = { framework: 'Rahmenvertrag', project: 'Projekteinzelvertrag', service: 'Leistungsschein' };
@@ -62,9 +62,6 @@ const reusableProjectFields = new Set(Object.keys(workspaceLegacy)
   .filter(key => !key.startsWith('Leistungsschein_')).map(contractKey));
 
 const contractDate = iso => iso.split('-').reverse().join('.');
-const contractToday = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
-});
 
 function periodLabel(period) {
   if (period?.start && period.end) return contractDate(period.start) + ' – ' + contractDate(period.end);
@@ -73,40 +70,93 @@ function periodLabel(period) {
   return 'Zeitraum offen';
 }
 
-function contractTerms(documents, today) {
-  const projects = documents.filter(doc => doc.type === 'project');
-  if (!projects.length) return [{ state: 'missing', label: 'Kein Projekteinzelvertrag' }];
+function latestProjectContract(documents) {
+  return documents.filter(doc => doc.type === 'project').sort((a, b) => {
+    const latestA = a.period?.end || a.period?.start || '';
+    const latestB = b.period?.end || b.period?.start || '';
+    return latestB.localeCompare(latestA) ||
+      (b.period?.start || '').localeCompare(a.period?.start || '') ||
+      b.created.localeCompare(a.created);
+  })[0];
+}
+const serviceRichPrefix = 'astra-service:1:';
+const serviceTextTools = [0, 1, 4, 5];
 
-  const terms = [];
-  let latestExpired;
-  let unknownPeriod = false;
-  for (const doc of projects) {
-    const { start, end } = doc.period || {};
-    const term = { filename: doc.filename, start, end };
-    if (doc.status !== 'signed') {
-      if (start || end) terms.push({ ...term, state: 'pending', label: workspaceStatuses[doc.status] + ' · ' + periodLabel(doc.period) });
-      else unknownPeriod = true;
-    } else if (end && end < today) {
-      if (!latestExpired || end > latestExpired.end) latestExpired = term;
-    } else if (start && start > today) {
-      terms.push({ ...term, state: 'upcoming', label: 'Beginnt am ' + contractDate(start) + (end ? ' · bis ' + contractDate(end) : '') });
-    } else if (start && end) {
-      terms.push({ ...term, state: 'active', label: 'Vertrag läuft bis ' + contractDate(end) });
-    } else if (end) {
-      terms.push({ ...term, state: 'active', label: 'Vertragsende ' + contractDate(end) + ' · Beginn offen' });
-    } else if (start) {
-      terms.push({ ...term, state: 'active', label: 'Seit ' + contractDate(start) + ' · Ende offen' });
-    } else {
-      unknownPeriod = true;
+function serviceDescriptionHtml(value) {
+  let blocks;
+  if (value.startsWith(serviceRichPrefix)) {
+    try {
+      const parsed = JSON.parse(value.slice(serviceRichPrefix.length));
+      if (Array.isArray(parsed) && parsed.every(block => Array.isArray(block) &&
+          block.slice(1).every(run => Array.isArray(run) && typeof run[1] === 'string'))) blocks = parsed;
+    } catch { /* Alte Klartextwerte bleiben bearbeitbar. */ }
+  }
+  if (!Array.isArray(blocks)) {
+    blocks = value.split(/\r?\n/).map(line => {
+      const match = /^\s*([•-]|\d+\.)[ \t]+(.*)$/.exec(line);
+      return match ? [/^\d/.test(match[1]) ? 'ol' : 'ul', [0, match[2]]] : ['', [0, line]];
+    });
+  }
+  let html = '', openList = '';
+  for (const [kind, ...runs] of blocks) {
+    const list = kind === 'ul' || kind === 'ol' ? kind : '';
+    if (list !== openList) {
+      if (openList) html += '</' + openList + '>';
+      if (list) html += '<' + list + '>';
+      openList = list;
     }
+    const text = runs.map(([style, value]) => {
+      let result = esc(value);
+      if (style & 1) result = '<strong>' + result + '</strong>';
+      if (style & 2) result = '<em>' + result + '</em>';
+      return result;
+    }).join('');
+    html += list ? '<li>' + (text || '<br>') + '</li>' : '<div>' + (text || '<br>') + '</div>';
   }
+  return html + (openList ? '</' + openList + '>' : '');
+}
 
-  terms.sort((a, b) => (a.end || a.start || '9999-12-31').localeCompare(b.end || b.start || '9999-12-31'));
-  if (!terms.some(term => term.state === 'active') && latestExpired) {
-    terms.unshift({ ...latestExpired, state: 'expired', label: 'Vertrag abgelaufen am ' + contractDate(latestExpired.end) });
+function serviceDescriptionValue(input) {
+  const blocks = [];
+  let runs = [], kind = '';
+  function flush() {
+    blocks.push([kind, ...runs]);
+    runs = [];
   }
-  if (unknownPeriod) terms.push({ state: 'missing', label: 'Vertragszeitraum offen' });
-  return terms;
+  function visit(node, style = 0, list = '') {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const lines = node.nodeValue.replace(/\r/g, '').split('\n');
+      lines.forEach((line, index) => {
+        if (index) flush();
+        const text = line.replace(/\t/g, ' ').replace(/[\x00-\x1f\x7f]/g, '');
+        if (!text) return;
+        const previous = runs.at(-1);
+        if (previous?.[0] === style) previous[1] += text;
+        else runs.push([style, text]);
+      });
+      return;
+    }
+    const tag = node.nodeName;
+    if (tag === 'BR') { flush(); return; }
+    if (tag === 'UL' || tag === 'OL') {
+      if (runs.length) flush();
+      for (const child of node.childNodes) visit(child, style, tag.toLowerCase());
+      return;
+    }
+    const block = ['LI', 'DIV', 'P'].includes(tag);
+    if (block && runs.length) flush();
+    const previousKind = kind, length = blocks.length;
+    if (tag === 'LI') kind = list;
+    if (tag === 'B' || tag === 'STRONG') style |= 1;
+    if (tag === 'I' || tag === 'EM') style |= 2;
+    for (const child of node.childNodes) visit(child, style, list);
+    if (block && (runs.length || blocks.length === length)) flush();
+    kind = previousKind;
+  }
+  for (const child of input.childNodes) visit(child);
+  if (runs.length) flush();
+  while (blocks.length && blocks.at(-1).length === 1) blocks.pop();
+  return blocks.length ? serviceRichPrefix + JSON.stringify(blocks) : '';
 }
 
 function formatTaskLines(input, numbered) {
@@ -260,22 +310,12 @@ function viewContractWorkspace(settings = false) {
       '<div data-results></div>');
     renderResults();
   }
-  function personContractSummary(entries, today) {
-    const types = Object.entries(workspaceTypes);
-    const availability = types.map(([type, name]) => {
-      const docs = entries.filter(doc => doc.type === type);
-      const state = ['signed', 'complete', 'sent', 'draft'].find(status => docs.some(doc => doc.status === status)) || 'missing';
-      const label = { signed: 'signiert', complete: 'vorhanden', sent: 'versandt', draft: 'Entwurf', missing: 'fehlt' }[state];
-      return { name, state, label, count: docs.length };
-    });
-    const present = availability.filter(item => item.count).length;
-    return '<div class="contract-record-summary"><div class="contract-terms" aria-label="Vertragslaufzeiten">' +
-      contractTerms(entries, today).map(term => '<span class="contract-term" data-state="' + term.state + '"' +
-        (term.filename ? ' title="' + esc(term.filename) + '"' : '') + '>' + esc(term.label) + '</span>').join('') +
-      '</div><div class="contract-coverage" aria-label="Dokumentarten">' +
-      '<span class="contract-coverage-count">' + present + '/' + types.length + ' angelegt</span>' +
-      availability.map(item => '<span class="contract-coverage-tag" data-state="' + item.state + '">' +
-        esc(item.name) + ': ' + item.label + '</span>').join('') + '</div></div>';
+  function personContractSummary(entries) {
+    const doc = latestProjectContract(entries);
+    return '<div class="contract-record-summary" aria-label="Letzter Projekteinzelvertrag"' +
+      (doc ? ' title="' + esc(doc.filename) + '"' : '') + '><span class="contract-overview-period">' +
+      (doc ? esc(periodLabel(doc.period)) : '–') + '</span><span class="contract-status" data-state="' +
+      esc(doc?.status || 'missing') + '">' + esc(doc ? workspaceStatuses[doc.status] : 'Fehlt') + '</span></div>';
   }
   function renderResults() {
     const results = content.querySelector('[data-results]');
@@ -296,7 +336,6 @@ function viewContractWorkspace(settings = false) {
       if (!documentsByRecord.has(doc.recordId)) documentsByRecord.set(doc.recordId, []);
       documentsByRecord.get(doc.recordId).push(doc);
     }
-    const today = contractToday.format(new Date());
     results.innerHTML = '<p class="contract-result-count" role="status">' + data.length +
       (section === 'services' ? (data.length === 1 ? ' Leistungsschein' : ' Leistungsscheine') :
         ' Projektmitarbeiter gefunden') + '</p>' +
@@ -306,7 +345,7 @@ function viewContractWorkspace(settings = false) {
           '</span><div>' + button('person', record.name, record.id) +
           (record.email ? '<small>' + esc(record.email) + '</small>' : '') + '</div></div>' +
           '<span class="contract-tag" data-kind="' + esc(record.category) + '">' + employmentLabels[record.category] + '</span>' +
-          personContractSummary(documentsByRecord.get(record.id) || [], today) +
+          personContractSummary(documentsByRecord.get(record.id) || []) +
           button('person', 'Öffnen', record.id) + '</article>').join('')) +
       (data.length ? '' : '<p class="contract-empty">Keine Treffer.</p>');
   }
@@ -449,15 +488,21 @@ function viewContractWorkspace(settings = false) {
     const fields = content.querySelector('[data-fields]');
     const templateSelect = content.querySelector('[data-template]');
     const form = content.querySelector('form');
-    const values = () => Object.fromEntries([...fields.querySelectorAll('textarea')].map(input => [input.name, input.value]));
+    const values = () => Object.fromEntries([...fields.querySelectorAll('textarea,[data-rich-key]')].map(input =>
+      input.dataset.richKey ? [input.dataset.richKey, serviceDescriptionValue(input)] : [input.name, input.value]));
     function queuePreview() {
       clearTimeout(timer);
       frameOwner = undefined;
       report.textContent = 'PDF wird aktualisiert …';
       timer = setTimeout(() => {
         if (!frame.isConnected) return;
+        const input = values();
+        if (Object.values(input).some(value => value.length > 5000)) {
+          report.textContent = 'Die formatierte Projektbeschreibung ist zu lang.';
+          return;
+        }
         void showPdf(frame, workspaceRequest('/workspace/templates/' + type + '/preview', {
-          method: 'POST', body: { version: active.version, values: values() }, pdf: true,
+          method: 'POST', body: { version: active.version, values: input }, pdf: true,
         }), report);
       }, 700);
     }
@@ -477,6 +522,18 @@ function viewContractWorkspace(settings = false) {
           : entered ?? (personValue || preset || '');
         const hint = companyFallback ? '<small class="contract-field-hint">Ohne Firmenname wird Vor- und Nachname des Freelancers verwendet.</small>' : '';
         const field = workspaceFieldId(type, key);
+        if (type === 'service' && field === 'leistungsscheinprojektbeschreibung') {
+          return '<section class="contract-rich-editor" aria-labelledby="contract-service-description">' +
+            '<label id="contract-service-description">' + workspaceLabel(key) + '</label>' +
+            '<div class="contract-task-toolbar" role="group" aria-label="Projektbeschreibung formatieren">' +
+            serviceTextTools.map(index => {
+              const [label, icon] = bdFormats[index];
+              return '<button class="btn" type="button" aria-label="' + label + '" title="' + label +
+                '" data-service-format="' + index + '">' + icon + '</button>';
+            }).join('') + '</div><div class="contract-rich-input" contenteditable="true" role="textbox" aria-multiline="true" ' +
+            'aria-labelledby="contract-service-description" data-rich-key="' + esc(key) + '">' +
+            serviceDescriptionHtml(value) + '</div></section>';
+        }
         const tasks = field === 'freelanceraufgaben';
         const review = serviceCopy && serviceCopyReview.has(field);
         const textarea = '<textarea maxlength="5000" rows="' + (tasks || /beschreibung/i.test(key) ? 5 : 1) +
@@ -493,7 +550,24 @@ function viewContractWorkspace(settings = false) {
     }
     renderFields(draftValues);
     fields.addEventListener('input', queuePreview);
+    fields.addEventListener('mousedown', event => {
+      if (event.target.closest('[data-service-format]')) event.preventDefault();
+    });
+    fields.addEventListener('paste', event => {
+      if (!event.target.closest('[data-rich-key]')) return;
+      event.preventDefault();
+      document.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
+    });
+    fields.addEventListener('drop', event => {
+      if (event.target.closest('[data-rich-key]')) event.preventDefault();
+    });
     fields.addEventListener('click', event => {
+      const rich = event.target.closest('[data-service-format]');
+      if (rich) {
+        bdApplyFormat(rich.closest('.contract-rich-editor').querySelector('[data-rich-key]'), Number(rich.dataset.serviceFormat));
+        queuePreview();
+        return;
+      }
       const button = event.target.closest('[data-task-format]');
       if (button) formatTaskLines(button.closest('.contract-task-editor').querySelector('[data-task-input]'),
         button.dataset.taskFormat === 'ordered');
@@ -560,13 +634,15 @@ function viewContractWorkspace(settings = false) {
       const submit = event.submitter;
       for (const control of form.querySelectorAll('button')) control.disabled = true;
       try {
+        const input = values();
+        if (Object.values(input).some(value => value.length > 5000)) throw Error('Die formatierte Projektbeschreibung ist zu lang.');
         if (settings) {
-          config.defaults = { ...config.defaults, ...values() };
+          config.defaults = { ...config.defaults, ...input };
           Object.assign(config, await workspaceRequest('/contract-config/' + type, { method: 'PUT', body: config }));
           message.textContent = 'Standardwerte gespeichert.';
         } else {
           await workspaceRequest('/workspace/records/' + selectedRecord + '/' + type, { method: 'POST',
-            body: { version: active.version, values: values(), filename: form.elements.filename.value, documentId: draftId, status: submit.value } });
+            body: { version: active.version, values: input, filename: form.elements.filename.value, documentId: draftId, status: submit.value } });
           await load();
           if (form.isConnected) { if (fromServices) dashboard(); else person(selectedRecord); }
         }

@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const PizZip = require('pizzip');
 const Docxtemplater = require('docxtemplater');
 const inspectModule = require('docxtemplater/js/inspect-module');
@@ -66,6 +67,65 @@ function compile(bytes) {
   return { doc, variables };
 }
 
+const serviceRichPrefix = 'astra-service:1:';
+const serviceDescriptionKeys = new Set(['leistungsscheinprojektbeschreibung', 'projektbeschreibung', 'leistungsbeschreibung', 'scope']);
+
+function richServiceBlocks(value) {
+  try {
+    const blocks = JSON.parse(value.slice(serviceRichPrefix.length));
+    if (Array.isArray(blocks) && blocks.every(block =>
+      Array.isArray(block) && ['', 'ul', 'ol'].includes(block[0]) &&
+      block.slice(1).every(run => Array.isArray(run) && run.length === 2 &&
+        Number.isInteger(run[0]) && run[0] >= 0 && run[0] <= 3 &&
+        typeof run[1] === 'string' && !/[\x00-\x1f\x7f\ufffe\uffff]/.test(run[1])))) return blocks;
+  } catch { /* Eingabeformat wird vom Aufrufer geprüft. */ }
+  return null;
+}
+
+function renderContractDocx(type, doc, values) {
+  const input = { ...values };
+  const formatted = new Map();
+  if (type === 'service') {
+    for (const [key, value] of Object.entries(input)) {
+      if (!serviceDescriptionKeys.has(key.toLowerCase().replace(/[^a-z]/g, '')) || !value.startsWith(serviceRichPrefix)) continue;
+      const blocks = richServiceBlocks(value);
+      if (!blocks) return null;
+      const marker = 'ASTRARICH' + randomUUID().replaceAll('-', '');
+      formatted.set(marker, blocks);
+      input[key] = marker;
+    }
+  }
+  doc.render(input);
+  if (!formatted.size) return doc.toBuffer();
+
+  const zip = doc.getZip();
+  const escapeXml = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  for (const part of zip.file(/^word\/.*\.xml$/)) {
+    const original = part.asText();
+    if (![...formatted.keys()].some(marker => original.includes(marker))) continue;
+    const rendered = original.replace(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g, run => {
+      const match = [...formatted.keys()].find(marker => run.includes(marker));
+      if (!match) return run;
+      const originalProps = run.match(/<w:rPr>[\s\S]*?<\/w:rPr>/)?.[0] || '';
+      const base = originalProps.replace(/^<w:rPr>|<\/w:rPr>$/g, '').replace(/<w:(?:b|bCs|i|iCs)\b[^>]*\/>/g, '');
+      const formattedRun = (style, body) => '<w:r><w:rPr>' + base +
+        '<w:b w:val="' + Number(Boolean(style & 1)) + '"/><w:i w:val="' + Number(Boolean(style & 2)) +
+        '"/></w:rPr>' + body + '</w:r>';
+      const textRun = (style, value) => formattedRun(style, '<w:t xml:space="preserve">' + escapeXml(value) + '</w:t>');
+      let number = 0;
+      const fragment = formatted.get(match).map(([list, ...runs], index) => {
+        if (list !== 'ol') number = 0;
+        const prefix = list === 'ul' ? '• ' : list === 'ol' ? (++number + '. ') : '';
+        return (index ? formattedRun(0, '<w:br/>') : '') + (prefix ? textRun(0, prefix) : '') +
+          runs.map(([style, value]) => textRun(style, value)).join('');
+      }).join('');
+      return run.replace(match, () => '</w:t></w:r>' + fragment + '<w:r>' + originalProps + '<w:t xml:space="preserve">');
+    });
+    zip.file(part.name, rendered);
+  }
+  return doc.toBuffer();
+}
+
 function contractTemplates(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS freelancer_contract_templates (
     type TEXT PRIMARY KEY, version INTEGER NOT NULL, name TEXT NOT NULL, updated TEXT NOT NULL,
@@ -89,4 +149,4 @@ function contractTemplates(db) {
   return { find, metadata, replace };
 }
 
-module.exports = { compile, openDocx, contractTemplates, contractTypes, docxType, maxTemplateSize, validKey };
+module.exports = { compile, renderContractDocx, openDocx, contractTemplates, contractTypes, docxType, maxTemplateSize, validKey };

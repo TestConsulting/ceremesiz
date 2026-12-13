@@ -252,7 +252,13 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.equal(migrated.values.Endkunde_Firmenname, replacement.Eingesetzter_Kunde);
     assert.equal(migrated.values.Straße_und_Hausnummer, replacement.Straße_und_Hausnummer);
     const serviceValues = Object.fromEntries(bundled.variables.map(key => [key, '']));
-    Object.assign(serviceValues, { Leistungsschein_Nummer: 'LS-2026-03', Freelancer_Vorname: 'Test', Freelancer_Nachname: 'Person' });
+    const richDescription = 'astra-service:1:' + JSON.stringify([
+      ['', [1, 'Fett & sicher'], [0, ' und '], [2, 'Kursivwort']],
+      ['ul', [0, 'Prüfpunkt']],
+      ['ol', [0, 'Folgeschritt']],
+    ]);
+    Object.assign(serviceValues, { Leistungsschein_Nummer: 'LS-2026-03', Freelancer_Vorname: 'Test', Freelancer_Nachname: 'Person',
+      Leistungsschein_Projektbeschreibung: richDescription });
     const createService = workspace + '/records/' + employee.id + '/service';
     const service = { version: 0, values: serviceValues, status: 'draft', filename: 'Leistungsnachweis Dezember' };
     const savedService = await post(createService, service, reader);
@@ -285,13 +291,21 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const serviceXml = new PizZip(Buffer.from(serviceBytes)).file('word/document.xml').asText();
     assert.match(serviceXml, /LS-2026-03/);
     assert.match(serviceXml, /Test Person/);
+    assert.match(serviceXml, /<w:b w:val="1"\/><w:i w:val="0"\/><\/w:rPr><w:t xml:space="preserve">Fett &amp; sicher/);
+    assert.match(serviceXml, /<w:b w:val="0"\/><w:i w:val="1"\/><\/w:rPr><w:t xml:space="preserve">Kursivwort/);
+    assert.match(serviceXml, /• <\/w:t>.*?Prüfpunkt/);
+    assert.match(serviceXml, /1\. <\/w:t>.*?Folgeschritt/);
+    assert.doesNotMatch(serviceXml, /ASTRARICH|astra-service/);
+    const savedRichValues = await (await fetch(historyUrl + '/' + serviceId, { headers: reader })).json();
+    assert.equal(savedRichValues.values.Leistungsschein_Projektbeschreibung, richDescription);
     if (process.env.ASTRA_REQUIRE_BROWSER_TEST === '1') {
       const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-      for (const [type, field] of [['project', 'Projektnummer'], ['framework', 'Freelancer_Firmenname']]) {
+      for (const [type, field] of [['project', 'Projektnummer'], ['framework', 'Freelancer_Firmenname'], ['service', 'Leistungsschein_Nummer']]) {
         const [template] = (await (await fetch(origin + workspace + '/templates/' + type, { headers: reader })).json())
           .filter(item => item.version === 0);
         const previewValues = Object.fromEntries(template.variables.map(key => [key, '']));
         previewValues[field] = 'ASTRAPDF2026';
+        if (type === 'service') previewValues.Leistungsschein_Projektbeschreibung = richDescription;
         if (type === 'framework') Object.assign(previewValues, { Freelancer_PLZ: '41464', Freelancer_Ort: 'Musterstadt' });
         const response = await post(workspace + '/templates/' + type + '/preview', { version: 0, values: previewValues }, reader);
         assert.equal(response.status, 200);
@@ -302,7 +316,8 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
           const data = await page.getTextContent();
           const text = data.items.map(item => item.str).join(' ');
           assert.match(text, /ASTRAPDF2026/);
-          assert.match(text, /info@TestConsulting\.de/i);
+          if (type !== 'service') assert.match(text, /info@TestConsulting\.de/i);
+          if (type === 'service') assert.match(text, /Fett & sicher\s+und\s+Kursivwort.*•\s+Prüfpunkt.*1\.\s+Folgeschritt/);
           if (type === 'framework') {
             const last = await pdf.getPage(pdf.numPages);
             const signature = (await last.getTextContent()).items;

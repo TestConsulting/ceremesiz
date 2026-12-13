@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const { requireAuthApi } = require('../middleware/auth');
 const { requireCsrf, requireSameOriginJson, requireSameOrigin } = require('../middleware/csrf');
 const { parseContract, contractPdf } = require('../freelancer-contracts');
-const { compile, openDocx, contractTemplates, contractTypes, docxType, maxTemplateSize } = require('../contract-templates');
+const { compile, renderContractDocx, openDocx, contractTemplates, contractTypes, docxType, maxTemplateSize } = require('../contract-templates');
 const contractHistory = require('../contract-history');
 const previewPdf = require('../contract-preview');
 const fs = require('node:fs');
@@ -336,8 +336,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     if (!template || !contractHistory.validValues(input.values)) return null;
     const { doc, variables } = compile(template.content);
     if (Object.keys(input.values).length !== variables.length || variables.some(key => !Object.hasOwn(input.values, key))) return null;
-    doc.render(input.values);
-    return doc.toBuffer();
+    return renderContractDocx(type, doc, input.values);
   }
   router.post('/workspace/records/:id/:type/upload',
     requireSameOrigin(allowedOrigins, documentTypes, 'Bitte eine PDF- oder DOCX-Datei senden.'), requireCsrf,
@@ -459,8 +458,8 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
           /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(input[key]))) {
       return res.status(400).json({ error: 'Die Eingaben passen nicht zur aktuellen Vorlage.' });
     }
-    doc.render(input);
-    const bytes = doc.toBuffer();
+    const bytes = renderContractDocx(req.params.type, doc, input);
+    if (!bytes) return res.status(400).json({ error: 'Die Projektbeschreibung enthält eine ungültige Formatierung.' });
     const saved = contracts.archive(req.params.type, row.id, input, 'docx', bytes, req.body?.roleId);
     res.attachment(saved.filename).type(docxType).send(bytes);
   });
