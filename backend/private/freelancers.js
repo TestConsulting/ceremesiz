@@ -42,23 +42,29 @@ async function refreshFreelancerCount() {
 document.addEventListener('visibilitychange', refreshFreelancerCount);
 window.setInterval(refreshFreelancerCount, 30000);
 
-function manualEmployeeForm() {
+function manualEmployeeForm(record) {
   const fields = [
     ['firstName', 'Vorname', 100, 'given-name'], ['lastName', 'Nachname', 100, 'family-name'],
     ['email', 'E-Mail', 254, 'email'], ['phone', 'Telefon', 50, 'tel'],
     ['company', 'Firma', 180, 'organization'], ['street', 'Straße und Hausnummer', 180, 'address-line1'],
     ['postcode', 'PLZ', 20, 'postal-code'], ['city', 'Ort', 100, 'address-level2'],
     ['country', 'Land', 100, 'country-name'],
+    ...(record ? [['accountHolder', 'Kontoinhaber', 180], ['iban', 'IBAN', 42],
+      ['taxNumber', 'Geschäftliche Steuer-Nr. oder USt-IdNr.', 40]] : []),
   ];
-  return '<form data-manual-person class="manual-employee-form"><h2>Mitarbeiter manuell anlegen</h2>' +
+  return '<form class="manual-employee-form"><h2>' +
+    (record ? 'Mitarbeiterakte bearbeiten' : 'Mitarbeiter manuell anlegen') + '</h2>' +
     '<fieldset><legend>Personalangaben</legend><div class="manual-employee-grid">' +
     fields.map(([key, label, max, autocomplete], index) => '<label class="field">' + label +
-      '<input name="' + key + '" maxlength="' + max + '" autocomplete="' + autocomplete + '"' +
+      '<input name="' + key + '" maxlength="' + max + '" autocomplete="' + (autocomplete || 'off') +
+      '" value="' + esc(record?.details[key] ?? '') + '"' +
       (index < 2 ? ' required' : '') + (key === 'email' ? ' type="email"' : key === 'phone' ? ' type="tel"' : '') +
       '></label>').join('') + '</div>' +
-    '<label class="employee-flag"><input type="checkbox" name="freelancer" value="yes"><span>Freelancer</span></label>' +
+    (record ? '<p role="alert" data-edit-error hidden></p>' :
+      '<label class="employee-flag"><input type="checkbox" name="freelancer" value="yes"><span>Freelancer</span></label>') +
     '<div class="actions manual-employee-actions"><button type="button" class="btn" data-cancel-person>Abbrechen</button>' +
-    '<button type="submit" class="btn primary">Mitarbeiter anlegen</button></div></fieldset></form>';
+    '<button type="submit" class="btn primary">' +
+    (record ? 'Änderungen speichern' : 'Mitarbeiter anlegen') + '</button></div></fieldset></form>';
 }
 
 function bindManualEmployeeForm(form, status, onCreated, onCancel) {
@@ -177,11 +183,48 @@ async function viewFreelancers(inbox) {
       + entries.filter(([, value]) => value).map(([label, value]) => '<dt><strong>' + label
         + '</strong></dt><dd style="margin:0 0 8px;overflow-wrap:anywhere">' + esc(value) + '</dd>').join('')
       + '</dl><div class="actions"><button type="button" class="btn" data-contract>Vertragsverwaltung öffnen</button>'
-      + (!inbox ? '<button type="button" class="btn" data-delete-record>Mitarbeiterakte löschen</button>' : '')
+      + (!inbox ? '<button type="button" class="btn" data-edit-record>Bearbeiten</button>' +
+        '<button type="button" class="btn" data-delete-record>Mitarbeiterakte löschen</button>' : '')
       + (inbox && !record.reviewed ? '<button type="button" class="btn" data-review>Als geprüft markieren</button>' : '') + '</div>';
     detail.querySelector('[data-contract]').onclick = () => {
       contractRecord = id;
       go('freelancer-vertraege');
+    };
+    const edit = detail.querySelector('[data-edit-record]');
+    if (edit) edit.onclick = () => {
+      detail.innerHTML = manualEmployeeForm(record);
+      const form = detail.querySelector('form');
+      const controls = form.querySelector('fieldset');
+      const errorMessage = form.querySelector('[data-edit-error]');
+      form.querySelector('[data-cancel-person]').onclick = () => open(id).then(() => {
+        detail.querySelector('[data-edit-record]')?.focus();
+      }).catch(error => { status.textContent = error.message; });
+      form.elements.firstName.focus();
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const body = Object.fromEntries([...new FormData(form)].filter(([key, value]) => value !== (d[key] ?? '')));
+        controls.disabled = true;
+        errorMessage.hidden = true;
+        try {
+          if (Object.keys(body).length) await workspaceRequest('/records/' + id, { method: 'PUT', body });
+        } catch (error) {
+          errorMessage.textContent = error.message;
+          errorMessage.hidden = false;
+          controls.disabled = false;
+          return;
+        }
+        try {
+          await load();
+          if (form.isConnected) {
+            await open(id);
+            detail.querySelector('[data-edit-record]')?.focus();
+            status.textContent = 'Mitarbeiterakte gespeichert.';
+          }
+        } catch (error) {
+          status.textContent = 'Mitarbeiterakte gespeichert. ' + error.message;
+          controls.disabled = false;
+        }
+      };
     };
     const remove = detail.querySelector('[data-delete-record]');
     if (remove) remove.onclick = async () => {

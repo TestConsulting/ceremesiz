@@ -90,13 +90,15 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     delete details.invoiceEmail;
     return details;
   }
-  function createRecord(details, now, reviewed) {
-    const id = crypto.randomUUID();
+  function encryptRecord(id, details) {
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv('aes-256-gcm', key, iv).setAAD(Buffer.from(id));
     const data = Buffer.concat([cipher.update(JSON.stringify(details)), cipher.final()]);
-    const payload = Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
-    addRecord.run(id, details.firstName + ' ' + details.lastName, details.email, now, payload);
+    return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
+  }
+  function createRecord(details, now, reviewed) {
+    const id = crypto.randomUUID();
+    addRecord.run(id, details.firstName + ' ' + details.lastName, details.email, now, encryptRecord(id, details));
     if (reviewed) db.prepare('UPDATE freelancer_records SET reviewed=? WHERE id=?').run(now, id);
     return id;
   }
@@ -145,6 +147,31 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });
     const { payload, ...entry } = row;
     res.json({ ...entry, deletion: recordDeletion(row.id), category: employment.get(row.id)?.category || 'freelancer', details: decryptRecord(row) });
+  });
+  router.put('/records/:id', sameOrigin, requireCsrf, (req, res) => {
+    const row = findRecord.get(req.params.id);
+    if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });
+    const details = decryptRecord(row);
+    for (const [field, raw] of Object.entries(req.body || {})) {
+      if (!Object.hasOwn(fields, field) || typeof raw !== 'string' || raw.length > fields[field] || /[\x00-\x1f\x7f]/.test(raw)) {
+        return res.status(400).json({ error: 'Bitte prüfe die Eingaben.' });
+      }
+      let value = raw.trim();
+      if (field === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+        return res.status(400).json({ error: 'Bitte gib eine gültige E-Mail-Adresse ein.' });
+      }
+      if (field === 'iban') {
+        value = value.replace(/\s/g, '').toUpperCase();
+        if (value && !validIban(value)) return res.status(400).json({ error: 'Bitte gib eine gültige IBAN ein.' });
+      }
+      details[field] = value;
+    }
+    if (!details.firstName || !details.lastName) {
+      return res.status(400).json({ error: 'Vor- und Nachname sind erforderlich.' });
+    }
+    db.prepare('UPDATE freelancer_records SET name=?, email=?, payload=? WHERE id=?')
+      .run(details.firstName + ' ' + details.lastName, details.email || '', encryptRecord(row.id, details), row.id);
+    res.json({ ok: true });
   });
   function recordDocuments(id) {
     return db.prepare(`SELECT h.id, w.status='draft' AND u.id IS NULL AS draft
