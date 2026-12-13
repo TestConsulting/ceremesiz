@@ -291,13 +291,21 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
       try {
         if (extension === 'pdf') {
           if (req.body.subarray(0, 5).toString('ascii') !== '%PDF-') throw Error('PDF-Kopf fehlt.');
-          const { PDFDocument } = await import('../../vendor/pdf-lib.mjs');
-          const pdf = await PDFDocument.load(req.body, { updateMetadata: false });
-          if (!pdf.getPageCount()) throw Error('PDF enthält keine Seiten.');
+          const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+          const task = getDocument({ data: new Uint8Array(req.body), isEvalSupported: false, verbosity: 0 });
+          try {
+            const pdf = await task.promise;
+            if (!pdf.numPages) throw Error('PDF enthält keine Seiten.');
+          } finally {
+            await task.destroy();
+          }
         } else {
           openDocx(req.body);
         }
-      } catch {
+      } catch (error) {
+        if (error.name === 'PasswordException') {
+          return res.status(422).json({ error: 'Dieses PDF benötigt zum Öffnen ein Kennwort. Bitte eine ohne Kennwort lesbare PDF-Datei auswählen.' });
+        }
         return res.status(422).json({ error: 'Die Datei konnte nicht gelesen werden. Bitte eine gültige PDF- oder DOCX-Datei auswählen.' });
       }
       const saved = db.transaction(() => {
