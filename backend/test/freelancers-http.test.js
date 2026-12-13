@@ -148,8 +148,8 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const employee = await (await post(workspace + '/records', { category: 'employee', firstName: 'Test', lastName: 'Person' }, reader)).json();
     assert.equal((await listWorkspace()).records.find(item => item.id === employee.id).category, 'employee');
     assert.equal((await updateWorkspace('/records/' + employee.id, { category: 'freelancer' })).status, 200);
-    const removeRecord = (id, session = reader) => fetch(origin + api + '/records/' + id, {
-      method: 'DELETE', headers: { ...headers, ...session }, body: '{}',
+    const removeRecord = (id, session = reader, includeDrafts = false) => fetch(origin + api + '/records/' + id, {
+      method: 'DELETE', headers: { ...headers, ...session }, body: JSON.stringify({ includeDrafts }),
     });
     const spare = await (await post(workspace + '/records', {
       category: 'employee', firstName: 'Duplicate', lastName: 'Test',
@@ -277,6 +277,16 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
       Leistungsschein_Projektbeschreibung: richDescription });
     const createService = workspace + '/records/' + employee.id + '/service';
     const service = { version: 0, values: serviceValues, status: 'draft', filename: 'Leistungsnachweis Dezember' };
+    const draftOwner = await (await post(workspace + '/records', {
+      category: 'freelancer', firstName: 'Draft', lastName: 'Owner',
+    }, reader)).json();
+    const removableDraft = await post(workspace + '/records/' + draftOwner.id + '/service', service, reader);
+    assert.equal(removableDraft.status, 200);
+    const { id: removableDraftId } = await removableDraft.json();
+    assert.equal((await removeRecord(draftOwner.id)).status, 409);
+    assert.equal((await removeRecord(draftOwner.id, reader, true)).status, 200);
+    assert.equal((await fetch(historyUrl + '/' + removableDraftId + '/download', { headers: reader })).status, 404);
+    assert.equal((await removeRecord(file.id, reader, true)).status, 409);
     const savedService = await post(createService, service, reader);
     assert.equal(savedService.status, 200);
     const { id: serviceId, filename: serviceName } = await savedService.json();

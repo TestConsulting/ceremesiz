@@ -144,23 +144,36 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const row = findRecord.get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });
     const { payload, ...entry } = row;
-    res.json({ ...entry, category: employment.get(row.id)?.category || 'freelancer', details: decryptRecord(row) });
+    res.json({ ...entry, deletion: recordDeletion(row.id), category: employment.get(row.id)?.category || 'freelancer', details: decryptRecord(row) });
   });
-  const recordHasDocuments = db.prepare('SELECT 1 FROM freelancer_contract_history WHERE record_id=? LIMIT 1');
+  function recordDocuments(id) {
+    return db.prepare(`SELECT h.id, w.status='draft' AND u.id IS NULL AS draft
+      FROM freelancer_contract_history h LEFT JOIN freelancer_contract_workflow w ON w.id=h.id
+      LEFT JOIN freelancer_contract_uploads u ON u.id=h.id WHERE h.record_id=?`).all(id);
+  }
+  function recordDeletion(id) {
+    const documents = recordDocuments(id);
+    return { drafts: documents.filter(doc => doc.draft).length, protected: documents.some(doc => !doc.draft) };
+  }
   const deleteEmployment = db.prepare('DELETE FROM freelancer_employment WHERE record_id=?');
   const deleteRecord = db.prepare('DELETE FROM freelancer_records WHERE id=?');
-  const removeRecord = db.transaction(id => {
+  const removeRecord = db.transaction((id, includeDrafts) => {
     if (!findRecord.get(id)) return 404;
-    if (recordHasDocuments.get(id)) return 409;
+    const documents = recordDocuments(id);
+    if (documents.some(doc => !doc.draft)) return 'protected';
+    if (documents.length && !includeDrafts) return 'drafts';
+    for (const doc of documents) removeDocument(doc.id);
     deleteEmployment.run(id);
     deleteRecord.run(id);
     return 200;
   });
   router.delete('/records/:id', sameOrigin, requireCsrf, (req, res) => {
-    const result = removeRecord(req.params.id);
+    const result = removeRecord(req.params.id, req.body?.includeDrafts === true);
     if (result === 404) return res.status(404).json({ error: 'Akte nicht gefunden.' });
-    if (result === 409) return res.status(409).json({
-      error: 'Die Akte enthält Vertragsdokumente und kann deshalb nicht gelöscht werden.',
+    if (result === 'protected' || result === 'drafts') return res.status(409).json({
+      error: result === 'protected'
+        ? 'Die Akte enthält hochgeladene oder bereits erstellte Vertragsdokumente. Öffne die Vertragsverwaltung, um die Dokumente zu prüfen.'
+        : 'Die Akte enthält Entwürfe. Öffne den Dialog erneut und bestätige, dass diese mitgelöscht werden sollen.',
     });
     res.json({ ok: true });
   });

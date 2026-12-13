@@ -230,6 +230,13 @@ textarea{resize:vertical}
 .freelancer-row small,.freelancer-row time{display:block;color:var(--muted);font-size:12px}
 .freelancer-row time{max-width:35%;text-align:right}
 .freelancer-panel .panel-h .actions,.manual-employee-actions{display:flex;gap:.55rem;flex-wrap:wrap}
+.employee-delete-dialog{width:min(440px,calc(100% - 32px));padding:24px;color:var(--text);border:1px solid var(--line);border-radius:12px}
+.employee-delete-dialog::backdrop{background:rgba(15,27,34,.55)}
+.employee-delete-dialog h2{margin:0}
+.employee-delete-dialog .actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:20px}
+.employee-delete-dialog [role=alert]{color:#a12029}
+.employee-delete-dialog .employee-delete-confirm{background:#a12029;border-color:#a12029;color:white}
+.employee-delete-dialog .employee-delete-confirm:disabled{opacity:.55}
 .freelancer-archive-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:1rem}
 .freelancer-archive [data-record-detail]{min-width:0}
 .freelancer-archive [data-record-detail]:not(:empty){border:1px solid var(--line);border-radius:.7rem;padding:1rem}

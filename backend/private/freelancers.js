@@ -185,17 +185,62 @@ async function viewFreelancers(inbox) {
     };
     const remove = detail.querySelector('[data-delete-record]');
     if (remove) remove.onclick = async () => {
-      if (!window.confirm('Mitarbeiterakte für „' + record.name + '“ endgültig löschen?')) return;
       remove.disabled = true;
       status.textContent = '';
       try {
-        await workspaceRequest('/records/' + id, { method: 'DELETE', body: {} });
-        if (selected === id) {
+        const { deletion } = await freelancerApi('/records/' + id);
+        if (!remove.isConnected) return;
+        const dialog = document.createElement('dialog');
+        dialog.className = 'panel employee-delete-dialog';
+        dialog.setAttribute('aria-labelledby', 'employee-delete-title');
+        dialog.innerHTML = '<h2 id="employee-delete-title">Mitarbeiterakte löschen</h2><p><strong>' + esc(record.name) +
+          '</strong> · ' + esc(employmentLabels[record.category]) + '</p>' +
+          (deletion.protected
+            ? '<p>Diese Akte enthält hochgeladene oder bereits erstellte Vertragsdokumente. Prüfe sie zuerst in der Vertragsverwaltung.</p>'
+            : '<p>Die Mitarbeiterakte und ihre gespeicherten Angaben werden endgültig gelöscht.</p>') +
+          (!deletion.protected && deletion.drafts ? '<label><input type="checkbox" data-delete-drafts> ' +
+            deletion.drafts + (deletion.drafts === 1 ? ' Vertragsentwurf mitlöschen' : ' Vertragsentwürfe mitlöschen') + '</label>' : '') +
+          '<p role="alert" data-delete-error hidden></p><div class="actions">' +
+          '<button type="button" class="btn" data-cancel autofocus>' + (deletion.protected ? 'Schließen' : 'Abbrechen') + '</button>' +
+          (deletion.protected ? '<button type="button" class="btn primary" data-open-contracts>Vertragsverwaltung öffnen</button>'
+            : '<button type="button" class="btn employee-delete-confirm" data-confirm>Endgültig löschen</button>') + '</div>';
+        detail.append(dialog);
+        const cancel = dialog.querySelector('[data-cancel]');
+        const confirm = dialog.querySelector('[data-confirm]');
+        const drafts = dialog.querySelector('[data-delete-drafts]');
+        cancel.onclick = () => dialog.close();
+        dialog.oncancel = event => { if (cancel.disabled) event.preventDefault(); };
+        dialog.onclose = () => { dialog.remove(); remove.focus(); };
+        if (deletion.protected) dialog.querySelector('[data-open-contracts]').onclick = () => {
+          dialog.close();
+          detail.querySelector('[data-contract]').click();
+        };
+        if (drafts) {
+          confirm.disabled = true;
+          drafts.onchange = () => { confirm.disabled = !drafts.checked; };
+        }
+        if (confirm) confirm.onclick = async () => {
+          confirm.disabled = cancel.disabled = true;
+          const errorMessage = dialog.querySelector('[data-delete-error]');
+          errorMessage.hidden = true;
+          try {
+            await workspaceRequest('/records/' + id, {
+              method: 'DELETE', body: { includeDrafts: Boolean(drafts?.checked) },
+            });
+          } catch (error) {
+            errorMessage.textContent = error.message;
+            errorMessage.hidden = false;
+            confirm.disabled = cancel.disabled = false;
+            return;
+          }
+          dialog.close();
           selected = null;
           detail.innerHTML = '<p class="freelancer-empty">Wähle eine Mitarbeiterakte aus.</p>';
-        }
-        await load();
-        status.textContent = 'Mitarbeiterakte gelöscht.';
+          await load().catch(error => { status.textContent = 'Akte gelöscht. ' + error.message; });
+          if (!status.textContent) status.textContent = 'Mitarbeiterakte gelöscht.';
+          list.querySelector('[data-record]')?.focus();
+        };
+        dialog.showModal();
       } catch (error) {
         status.textContent = error.message;
       } finally { remove.disabled = false; }
