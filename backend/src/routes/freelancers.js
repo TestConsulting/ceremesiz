@@ -236,6 +236,17 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
       name: row.name, version: row.version, variables: Array.isArray(row.variables) ? row.variables : templates.metadata(row).variables,
     })));
   });
+  const removeUpload = db.transaction(id => {
+    if (!uploaded.get(id)) return false;
+    db.prepare('DELETE FROM freelancer_contract_uploads WHERE id=?').run(id);
+    db.prepare('DELETE FROM freelancer_contract_workflow WHERE id=?').run(id);
+    db.prepare('DELETE FROM freelancer_contract_history WHERE id=?').run(id);
+    return true;
+  });
+  router.delete('/workspace/documents/:id', sameOrigin, requireCsrf, (req, res) => {
+    if (!removeUpload(req.params.id)) return res.status(404).json({ error: 'Keine hochgeladene Datei gefunden.' });
+    res.json({ ok: true });
+  });
   router.put('/workspace/documents/:id', sameOrigin, requireCsrf, (req, res) => {
     const row = contracts.get(req.params.id);
     if (!row) return res.sendStatus(404);

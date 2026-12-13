@@ -48,6 +48,9 @@
 .contract-workspace .contract-doc-toolbar{display:flex;gap:.35rem;align-items:center;margin-top:auto;border-top:1px solid #e6ece8;padding-top:.55rem}
 .contract-workspace .contract-doc-action{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0;border:1px solid transparent;border-radius:.42rem;background:transparent;color:#345249;cursor:pointer}
 .contract-workspace .contract-doc-action:hover{background:#eef6f1;border-color:#dbe9e0}
+.contract-workspace .contract-doc-action[data-action=delete]{color:#a22538}
+.contract-workspace .contract-doc-action[data-action=delete]:hover{background:#fff0f2;border-color:#f0c3cc}
+.contract-workspace .contract-doc-action:disabled{opacity:.55;cursor:wait}
 .contract-workspace .contract-doc-action:focus-visible,.contract-workspace .contract-status select:focus-visible{outline:2px solid #075e40;outline-offset:2px}
 .contract-workspace .contract-doc-action svg{width:1.14rem;height:1.14rem}
 .contract-workspace .contract-doc-toolbar .contract-done{margin-left:auto;border:1px solid #dfe9e3}

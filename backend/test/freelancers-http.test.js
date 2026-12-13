@@ -191,6 +191,15 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
         documentId: id, status: 'draft', version: 0, values: {},
       }, reader);
       assert.equal(editUpload.status, 409);
+      const deleteUpload = session => fetch(origin + workspace + '/documents/' + id, {
+        method: 'DELETE', headers: { ...session, origin, 'Content-Type': 'application/json' }, body: '{}',
+      });
+      assert.equal((await deleteUpload({ cookie: reader.cookie })).status, 403);
+      assert.equal((await deleteUpload(reader)).status, 200);
+      assert.equal((await listWorkspace()).documents.some(doc => doc.id === id), false);
+      assert.equal((await fetch(historyUrl + '/' + id + '/download', { headers: reader })).status, 404);
+      assert.equal((await deleteUpload(reader)).status, 404);
+      assert.equal(db.prepare('SELECT id FROM freelancer_contract_workflow WHERE id=?').get(id), undefined);
     }
     const bundled = (await (await fetch(origin + workspace + '/templates/service', { headers: reader })).json())[0];
     assert.ok(bundled.variables.includes('Leistungsschein_Nummer'));
@@ -212,6 +221,10 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.deepEqual(await migratedResponse.json(), oldDraft);
     const migrated = await (await fetch(historyUrl + '/' + oldDraft.id, { headers: reader })).json();
     assert.equal(migrated.templateVersion, 0);
+    const deleteGenerated = await fetch(origin + workspace + '/documents/' + oldDraft.id, {
+      method: 'DELETE', headers: { ...reader, origin, 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal(deleteGenerated.status, 404);
     const migratedCard = (await listWorkspace()).documents.find(doc => doc.id === oldDraft.id);
     assert.deepEqual(migratedCard.period, { start: '2027-01-01', end: '2027-06-30', manual: false });
     const withBullets = await (await fetch(historyUrl + '/' + oldDraft.id + '/download', { headers: reader })).arrayBuffer();

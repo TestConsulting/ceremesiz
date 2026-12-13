@@ -132,6 +132,7 @@ function viewContractWorkspace(settings = false) {
     rename: '<path d="M4 20h16M6 16l2.5-.5L19 5l-3-3L5.5 12.5 5 16h1ZM14 4l3 3"/>',
     edit: '<path d="M12 5H5v15h15v-7m-9 2 1-4 7-7 3 3-7 7-4 1Z"/>',
     done: '<path d="m5 12 4 4L19 6"/>',
+    delete: '<path d="M3 6h18M9 6V3h6v3m4 0-1 14H6L5 6m5 4v6m4-6v6"/>',
   };
   function docAction(action, label, doc, pressed) {
     return '<button type="button" class="contract-doc-action' + (action === 'done' ? ' contract-done' : '') +
@@ -151,6 +152,7 @@ function viewContractWorkspace(settings = false) {
       '<span class="contract-period" data-empty="' + !(doc.period?.start || doc.period?.end) + '">' + esc(periodLabel(doc.period)) + '</span></div>' +
       '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) + docAction('rename', 'Dateiname und Zeitraum bearbeiten', doc) +
       (doc.status === 'draft' && !doc.uploaded ? docAction('edit', 'Entwurf bearbeiten', doc) : '') +
+      (doc.uploaded ? docAction('delete', 'Hochgeladene Datei löschen', doc) : '') +
       docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div></article>';
   }
 
@@ -457,6 +459,15 @@ function viewContractWorkspace(settings = false) {
       if (action === 'new' || action === 'configure') await editor(value);
       if (action === 'open') await openDocument(value);
       if (action === 'rename' && doc) editDocumentDetails(doc);
+      if (action === 'delete' && doc?.uploaded) {
+        if (!window.confirm('„' + doc.filename + '“ endgültig aus der Akte löschen?')) return;
+        target.disabled = true;
+        try {
+          await workspaceRequest('/workspace/documents/' + doc.id, { method: 'DELETE', body: {} });
+          documents = documents.filter(item => item.id !== doc.id);
+          if (target.isConnected) { redraw(); message.textContent = 'Datei gelöscht.'; }
+        } finally { target.disabled = false; }
+      }
       if (action === 'back-doc-details') redraw();
       if (action === 'edit' && doc) { recordId = doc.recordId; await editor(doc.type, value); }
       if (action === 'done' && doc) await update(doc, doc.status, !doc.done);
