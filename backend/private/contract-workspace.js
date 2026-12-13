@@ -133,27 +133,51 @@ function viewContractWorkspace(settings = false) {
     edit: '<path d="M12 5H5v15h15v-7m-9 2 1-4 7-7 3 3-7 7-4 1Z"/>',
     done: '<path d="m5 12 4 4L19 6"/>',
     delete: '<path d="M3 6h18M9 6V3h6v3m4 0-1 14H6L5 6m5 4v6m4-6v6"/>',
+    move: '<circle cx="9" cy="5" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="19" r="1"/>',
   };
   function docAction(action, label, doc, pressed) {
     return '<button type="button" class="contract-doc-action' + (action === 'done' ? ' contract-done' : '') +
       '" title="' + label + '" aria-label="' + label + '" data-action="' + action + '" data-value="' + esc(doc.id) + '"' +
       (pressed === undefined ? '' : ' aria-pressed="' + pressed + '"') +
+      (action === 'move' ? ' draggable="true" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"' : '') +
       '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       icons[action] + '</svg></button>';
   }
-  function docCard(doc) {
+  function documentStatus(doc) {
+    return '<label class="contract-status" data-state="' + esc(doc.status) + '"><select aria-label="Dokumentstatus" data-status="' +
+      esc(doc.id) + '">' + workspaceOptions(workspaceStatuses, doc.status) + '</select></label>';
+  }
+  function documentActions(doc) {
+    return '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) +
+      docAction('rename', doc.type === 'service' ? 'Leistungsschein bearbeiten' : 'Dateiname und Zeitraum bearbeiten', doc) +
+      (doc.status === 'draft' && !doc.uploaded ? docAction('edit', 'Entwurf bearbeiten', doc) : '') +
+      (doc.uploaded ? docAction('delete', 'Hochgeladene Datei löschen', doc) : '') +
+      docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>';
+  }
+  function docCard(doc, movable = false) {
     const format = /\.pdf$/i.test(doc.filename) ? 'PDF' : 'DOCX';
-    return '<article class="contract-doc"><div class="contract-doc-top"><span class="contract-file-icon" data-format="' + format +
+    return '<article class="contract-doc" data-document-id="' + esc(doc.id) + '"><div class="contract-doc-top"><span class="contract-file-icon" data-format="' + format +
       '" aria-label="' + format + '"><span aria-hidden="true">' + format + '</span></span>' +
-      '<label class="contract-status" data-state="' + esc(doc.status) + '"><select aria-label="Dokumentstatus" data-status="' +
-      esc(doc.id) + '">' + workspaceOptions(workspaceStatuses, doc.status) + '</select></label></div>' +
+      (movable ? docAction('move', 'Dokument verschieben (ziehen oder Pfeiltasten)', doc) : '') +
+      documentStatus(doc) + '</div>' +
       '<div class="contract-doc-info"><strong>' + esc(doc.filename) + '</strong><small>' +
       (doc.uploaded ? 'Hochgeladen · ' : '') + esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small>' +
       '<span class="contract-period" data-empty="' + !(doc.period?.start || doc.period?.end) + '">' + esc(periodLabel(doc.period)) + '</span></div>' +
-      '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) + docAction('rename', 'Dateiname und Zeitraum bearbeiten', doc) +
-      (doc.status === 'draft' && !doc.uploaded ? docAction('edit', 'Entwurf bearbeiten', doc) : '') +
-      (doc.uploaded ? docAction('delete', 'Hochgeladene Datei löschen', doc) : '') +
-      docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div></article>';
+      documentActions(doc) + '</article>';
+  }
+
+  function serviceTable(services, recordsById) {
+    if (!services.length) return '';
+    return '<div class="contract-table-scroll"><table class="contract-service-table"><thead><tr>' +
+      '<th scope="col">Leistungsscheinnummer</th><th scope="col">Projektmitarbeiter</th><th scope="col">Dokument</th>' +
+      '<th scope="col">Zeitraum</th><th scope="col">Status</th><th scope="col">Aktionen</th></tr></thead><tbody>' +
+      services.map(doc => '<tr><td class="contract-service-number">' + (doc.serviceNumber ? esc(doc.serviceNumber) : '–') +
+        '</td><td>' + button('person', recordsById.get(doc.recordId).name, doc.recordId) +
+        '</td><td class="contract-service-filename"><strong>' + esc(doc.filename) + '</strong><small>' +
+        (doc.uploaded ? 'Hochgeladen · ' : '') + esc(new Date(doc.created).toLocaleDateString('de-DE')) +
+        '</small></td><td><span class="contract-period" data-empty="' + !(doc.period?.start || doc.period?.end) + '">' +
+        esc(periodLabel(doc.period)) + '</span></td><td>' + documentStatus(doc) + '</td><td>' + documentActions(doc) + '</td></tr>').join('') +
+      '</tbody></table></div>';
   }
 
   async function load() {
@@ -167,7 +191,7 @@ function viewContractWorkspace(settings = false) {
       '<button class="btn" type="button" data-action="services" aria-pressed="' + inServices + '">Leistungsscheine</button>' +
       '</div>' + button('add-person', '+ Projektmitarbeiter') + '</header>' +
       '<div class="contract-filter"><label>Suche <input type="search" data-search placeholder="' +
-      (inServices ? 'Name, E-Mail oder Dateiname' : 'Name oder E-Mail') + '" value="' + esc(search) + '"></label>' +
+      (inServices ? 'Nummer, Name, E-Mail oder Dateiname' : 'Name oder E-Mail') + '" value="' + esc(search) + '"></label>' +
       '<label>Beschäftigungsart <select data-filter>' + workspaceOptions({ '': 'Alle', ...employmentLabels }, filter) +
       '</select></label>' + (inServices ? '<label>Dokumentstatus <select data-status-filter>' +
         workspaceOptions({ '': 'Alle', ...workspaceStatuses }, statusFilter) + '</select></label>' : '') + '</div>' +
@@ -185,7 +209,7 @@ function viewContractWorkspace(settings = false) {
     const services = documents.filter(doc => {
       const record = byId.get(doc.recordId);
       return record && doc.type === 'service' && (!statusFilter || doc.status === statusFilter) &&
-        (matchesPerson(record) || included(doc.filename));
+        (matchesPerson(record) || included(doc.filename) || included(doc.serviceNumber));
     });
     const data = section === 'services' ? services : people;
     const counts = new Map();
@@ -193,8 +217,7 @@ function viewContractWorkspace(settings = false) {
     results.innerHTML = '<p class="contract-result-count" role="status">' + data.length +
       (section === 'services' ? (data.length === 1 ? ' Leistungsschein' : ' Leistungsscheine') :
         ' Projektmitarbeiter gefunden') + '</p>' +
-      (section === 'services' ? services.map(doc => '<div class="contract-service-row">' +
-        button('person', byId.get(doc.recordId).name, doc.recordId) + docCard(doc) + '</div>').join('') :
+      (section === 'services' ? serviceTable(services, byId) :
         people.map(record => '<article class="contract-person-row"><div class="contract-person-info">' +
           '<span class="contract-initials" aria-hidden="true">' + esc(record.name.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('')) +
           '</span><div>' + button('person', record.name, record.id) +
@@ -223,11 +246,13 @@ function viewContractWorkspace(settings = false) {
       workspaceOptions(employmentLabels, selected.category) + '</select></label>' +
       '<span class="contract-tag" data-current-category data-kind="' + esc(selected.category) + '">' + employmentLabels[selected.category] + '</span></div>' +
       Object.entries(workspaceTypes).map(([type, label]) => {
-        const cards = documents.filter(doc => doc.type === type && doc.recordId === id);
+        const cards = documents.filter(doc => doc.type === type && doc.recordId === id)
+          .sort((a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER));
         return '<section class="contract-lane"><header><h2>' + label + ' <span class="contract-lane-count">' + cards.length + '</span></h2>' +
           '<div class="contract-actions">' + button('upload-document', 'Datei hochladen', type) + button('new', '+ Erstellen', type) +
           '<input hidden type="file" accept=".pdf,.docx" data-document-file="' + type + '"></div></header>' +
-          '<div class="contract-cards">' + (cards.map(docCard).join('') || '<p class="contract-empty">Keine Dokumente vorhanden.</p>') + '</div></section>';
+          '<div class="contract-cards" data-lane-type="' + type + '">' +
+          (cards.map(doc => docCard(doc, cards.length > 1)).join('') || '<p class="contract-empty">Keine Dokumente vorhanden.</p>') + '</div></section>';
       }).join(''));
   }
   function settingsHome() {
@@ -259,7 +284,10 @@ function viewContractWorkspace(settings = false) {
     const { start = '', end = '', manual } = doc.period || {};
     scene('<div class="contract-actions">' + button('back-doc-details', 'Zurück') + '<h2>Dokument bearbeiten</h2></div>' +
       '<form class="contract-document-details"><label>Dateiname <input name="filename" maxlength="125" required value="' +
-      esc(doc.filename) + '"></label><div class="contract-filter"><label>Vertragsbeginn <input type="date" name="start" value="' +
+      esc(doc.filename) + '"></label>' +
+      (doc.type === 'service' ? '<label>Leistungsscheinnummer <input name="serviceNumber" maxlength="120" value="' +
+        esc(doc.serviceNumber || '') + '"></label>' : '') +
+      '<div class="contract-filter"><label>Vertragsbeginn <input type="date" name="start" value="' +
       esc(start) + '"></label><label>Vertragsende <input type="date" name="end" value="' + esc(end) + '"></label></div>' +
       '<p class="contract-field-hint">' + (doc.uploaded ? 'Der Zeitraum wird auf der Karte angezeigt.' :
         'Leere Datumsfelder verwenden den Zeitraum aus dem Vertrag.') + '</p>' +
@@ -271,6 +299,7 @@ function viewContractWorkspace(settings = false) {
       try {
         const body = Object.fromEntries(new FormData(form));
         if (!manual && body.start === start && body.end === end) body.start = body.end = '';
+        if (!doc.serviceNumberManual && body.serviceNumber === doc.serviceNumber) delete body.serviceNumber;
         Object.assign(doc, await workspaceRequest('/workspace/documents/' + doc.id + '/details', { method: 'PUT', body }));
         if (form.isConnected) { redraw(); message.textContent = 'Dokumentdaten gespeichert.'; }
       } catch (error) { message.textContent = error.message; }
@@ -436,6 +465,85 @@ function viewContractWorkspace(settings = false) {
       finally { for (const control of form.querySelectorAll('button')) control.disabled = false; }
     };
   }
+  let dragCard;
+  let dropMark;
+  function clearDropMark() {
+    dropMark?.removeAttribute('data-drop-side');
+    dropMark = undefined;
+  }
+  async function saveOrder(card, anchor, before) {
+    const lane = card.parentElement;
+    if (!lane?.dataset.laneType || anchor.parentElement !== lane || lane.getAttribute('aria-busy') === 'true') return;
+    lane.setAttribute('aria-busy', 'true');
+    message.textContent = '';
+    try {
+      const { ids } = await workspaceRequest('/workspace/records/' + recordId + '/' + lane.dataset.laneType + '/order', {
+        method: 'PUT', body: { documentId: card.dataset.documentId, anchor: anchor.dataset.documentId, before },
+      });
+      const positions = new Map(ids.map((id, position) => [id, position]));
+      for (const doc of documents) if (positions.has(doc.id)) doc.position = positions.get(doc.id);
+      if (!lane.isConnected) return;
+      const nodes = new Map([...lane.children].map(node => [node.dataset.documentId, node]));
+      const focused = card.contains(document.activeElement) ? document.activeElement : null;
+      for (const id of ids) if (nodes.has(id)) lane.append(nodes.get(id));
+      focused?.focus({ preventScroll: true });
+      message.textContent = 'Reihenfolge gespeichert.';
+    } catch (error) {
+      if (lane.isConnected) message.textContent = error.message;
+    } finally { lane.removeAttribute('aria-busy'); }
+  }
+  content.addEventListener('dragstart', event => {
+    const handle = event.target.closest('[data-action="move"]');
+    const card = handle?.closest('.contract-doc');
+    if (!card || card.parentElement.getAttribute('aria-busy') === 'true' || !event.dataTransfer) return;
+    dragCard = card;
+    card.classList.add('contract-dragging');
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', card.dataset.documentId);
+    event.dataTransfer.setDragImage(card, 22, 22);
+  });
+  function dropTarget(event) {
+    const card = event.target.closest('.contract-doc');
+    return dragCard?.isConnected && card && card !== dragCard && card.parentElement === dragCard.parentElement ? card : null;
+  }
+  const dropBefore = (event, card) => {
+    const rect = card.getBoundingClientRect();
+    const wraps = card.parentElement.clientWidth < 2 * rect.width;
+    return wraps ? event.clientY < rect.top + rect.height / 2 : event.clientX < rect.left + rect.width / 2;
+  };
+  content.addEventListener('dragover', event => {
+    clearDropMark();
+    const target = dropTarget(event);
+    if (!target) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    target.dataset.dropSide = dropBefore(event, target) ? 'before' : 'after';
+    dropMark = target;
+  });
+  content.addEventListener('dragleave', event => {
+    if (dropMark && dropMark.contains(event.target) && !dropMark.contains(event.relatedTarget)) clearDropMark();
+  });
+  content.addEventListener('drop', event => {
+    const target = dropTarget(event);
+    clearDropMark();
+    if (!target) return;
+    event.preventDefault();
+    void saveOrder(dragCard, target, dropBefore(event, target));
+  });
+  content.addEventListener('dragend', () => {
+    clearDropMark();
+    dragCard?.classList.remove('contract-dragging');
+    dragCard = undefined;
+  });
+  content.addEventListener('keydown', event => {
+    const handle = event.target.closest('[data-action="move"]');
+    if (!handle || !['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const card = handle.closest('.contract-doc');
+    const before = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+    const target = before ? card.previousElementSibling : card.nextElementSibling;
+    if (target) void saveOrder(card, target, before);
+  });
   function redraw() { if (recordId) person(recordId); else dashboard(); }
   async function update(doc, status, done) {
     Object.assign(doc, await workspaceRequest('/workspace/documents/' + doc.id, { method: 'PUT', body: { status, done } }));

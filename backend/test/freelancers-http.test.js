@@ -179,12 +179,17 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
       assert.equal(updatedUpload.status, 'draft');
       assert.equal(updatedUpload.uploaded, 1);
       const datesRoute = '/documents/' + id + '/details';
-      const dateInput = { filename: name, start: '2027-01-01', end: '2027-06-30' };
+      const dateInput = { filename: name, start: '2027-01-01', end: '2027-06-30',
+        ...(type === 'service' ? { serviceNumber: '0024-A' } : {}) };
       assert.equal((await updateWorkspace(datesRoute, { ...dateInput, start: '2027-02-29' })).status, 400);
       assert.equal((await updateWorkspace(datesRoute, { ...dateInput, end: '2026-01-01' })).status, 400);
       assert.equal((await updateWorkspace(datesRoute, dateInput)).status, 200);
       const savedDates = (await listWorkspace()).documents.find(doc => doc.id === id);
       assert.deepEqual(savedDates.period, { start: dateInput.start, end: dateInput.end, manual: true });
+      if (type === 'service') {
+        assert.equal(savedDates.serviceNumber, '0024-A');
+        assert.equal(savedDates.serviceNumberManual, true);
+      }
       const datedDownload = await fetch(historyUrl + '/' + id + '/download', { headers: reader });
       assert.deepEqual(Buffer.from(await datedDownload.arrayBuffer()), Buffer.from(bytes));
       const editUpload = await post(workspace + '/records/' + employee.id + '/' + type, {
@@ -221,6 +226,20 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.deepEqual(await migratedResponse.json(), oldDraft);
     const migrated = await (await fetch(historyUrl + '/' + oldDraft.id, { headers: reader })).json();
     assert.equal(migrated.templateVersion, 0);
+    const orderRoute = '/records/' + file.id + '/project/order';
+    const projectLane = docs => docs.filter(item => item.recordId === file.id && item.type === 'project');
+    const beforeOrder = projectLane((await listWorkspace()).documents).map(item => item.id);
+    const newest = beforeOrder[0], oldest = beforeOrder.at(-1);
+    const moved = await updateWorkspace(orderRoute, { documentId: oldest, anchor: newest, before: true });
+    assert.equal(moved.status, 200);
+    const expectedOrder = [oldest, ...beforeOrder.slice(0, -1)];
+    assert.deepEqual((await moved.json()).ids, expectedOrder);
+    const persistedOrder = projectLane((await listWorkspace()).documents)
+      .sort((a, b) => a.position - b.position).map(item => item.id);
+    assert.deepEqual(persistedOrder, expectedOrder);
+    assert.equal((await updateWorkspace('/records/' + employee.id + '/project/order', {
+      documentId: oldest, anchor: newest, before: false,
+    })).status, 409);
     const deleteGenerated = await fetch(origin + workspace + '/documents/' + oldDraft.id, {
       method: 'DELETE', headers: { ...reader, origin, 'Content-Type': 'application/json' }, body: '{}',
     });
@@ -247,6 +266,16 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.equal(history.length, 1);
     assert.equal(history[0].status, 'signed');
     assert.equal(history[0].done, 1);
+    assert.equal(history[0].serviceNumber, 'LS-2026-03');
+    const serviceDetails = body => updateWorkspace('/documents/' + serviceId + '/details', {
+      filename: history[0].filename, start: '', end: '', ...body,
+    });
+    const manualNumber = await (await serviceDetails({ serviceNumber: '0018-A' })).json();
+    assert.equal(manualNumber.serviceNumber, '0018-A');
+    assert.equal((await listWorkspace()).documents.find(doc => doc.id === serviceId).serviceNumber, '0018-A');
+    const restoredNumber = await (await serviceDetails({ serviceNumber: '' })).json();
+    assert.equal(restoredNumber.serviceNumber, 'LS-2026-03');
+    assert.equal(restoredNumber.serviceNumberManual, false);
     const rename = '/documents/' + serviceId + '/name';
     assert.equal((await updateWorkspace(rename, { filename: '../Ungültig' })).status, 400);
     assert.deepEqual(await (await updateWorkspace(rename, { filename: 'Leistungsschein geprüft.docx' })).json(),

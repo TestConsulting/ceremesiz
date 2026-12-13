@@ -29,6 +29,14 @@ function periodFromPayload(payload) {
   return start && end && start > end ? { start: '', end: '', manual: false } : { start, end, manual: false };
 }
 
+function documentDetails(type, payload) {
+  const period = periodFromPayload(payload);
+  if (type !== 'service') return { period };
+  const keys = ['Leistungsschein_Nummer', 'Leistungsnachweis_Nummer', 'Leistungsschein_Nr', 'Leistungsscheinnummer', 'reference'];
+  const automatic = keys.map(key => payload.values[key]?.trim()).find(Boolean) || '';
+  return { period, serviceNumber: payload.serviceNumber || automatic, serviceNumberManual: Boolean(payload.serviceNumber) };
+}
+
 module.exports = function contractHistory(db, secret) {
   const key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'freelancer-contract-history-v1', 32));
   db.exec(`
@@ -71,13 +79,15 @@ module.exports = function contractHistory(db, secret) {
     return { version, ...config };
   });
   const readValues = row => JSON.parse(decrypt(row.id, 'values', row.payload));
-  function updateDetails(row, filename, period) {
+  function updateDetails(row, filename, period, serviceNumber) {
     const payload = readValues(row);
     if (period) payload.period = period;
     else delete payload.period;
+    if (serviceNumber) payload.serviceNumber = serviceNumber;
+    else if (serviceNumber === '') delete payload.serviceNumber;
     db.prepare('UPDATE freelancer_contract_history SET filename=?, payload=? WHERE id=?')
       .run(filename, encrypt(row.id, 'values', JSON.stringify(payload)), row.id);
-    return { filename, period: periodFromPayload(payload) };
+    return { filename, ...documentDetails(row.type, payload) };
   }
   function archive(type, recordId, values, format, bytes, roleId, existing, templateVersion, name) {
     const id = existing?.id || crypto.randomUUID();
@@ -86,8 +96,9 @@ module.exports = function contractHistory(db, secret) {
     const payload = { values, roleId: typeof roleId === 'string' ? roleId.slice(0, 64) : '' };
     if (Number.isSafeInteger(templateVersion)) payload.templateVersion = templateVersion;
     if (existing) {
-      const { period } = readValues(existing);
+      const { period, serviceNumber } = readValues(existing);
       if (period) payload.period = period;
+      if (serviceNumber) payload.serviceNumber = serviceNumber;
     }
     db.prepare('INSERT INTO freelancer_contract_history VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET filename=excluded.filename, payload=excluded.payload, document=excluded.document')
       .run(id, type, recordId, created, filename, encrypt(id, 'values', JSON.stringify(payload)), encrypt(id, 'document', bytes));
@@ -98,7 +109,7 @@ module.exports = function contractHistory(db, secret) {
     WHERE h.type=? ORDER BY h.created DESC,h.rowid DESC LIMIT 51 OFFSET ?`).all(type, offset);
   const get = id => db.prepare('SELECT * FROM freelancer_contract_history WHERE id = ?').get(id);
   return { getConfig, saveConfig, archive, list, get, updateDetails,
-    values: readValues, period: row => periodFromPayload(readValues(row)),
+    values: readValues, details: row => documentDetails(row.type, readValues(row)),
     document: row => decrypt(row.id, 'document', row.document),
   };
 };

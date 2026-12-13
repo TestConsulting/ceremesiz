@@ -60,6 +60,10 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const contracts = contractHistory(db, secret);
   const key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'freelancer-record-v1', 32));
   db.exec(`
+    CREATE TABLE IF NOT EXISTS freelancer_contract_order (
+      id TEXT PRIMARY KEY REFERENCES freelancer_contract_history(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS freelancer_contract_uploads (
       id TEXT PRIMARY KEY REFERENCES freelancer_contract_history(id)
     );
@@ -183,6 +187,20 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const selectWorkflow = db.prepare('SELECT status, done FROM freelancer_contract_workflow WHERE id=?');
   const uploaded = db.prepare('SELECT id FROM freelancer_contract_uploads WHERE id=?');
   const recordUpload = db.prepare('INSERT INTO freelancer_contract_uploads VALUES (?)');
+  const laneIds = db.prepare(`SELECT h.id FROM freelancer_contract_history h
+    LEFT JOIN freelancer_contract_order o ON o.id=h.id WHERE h.record_id=? AND h.type=?
+    ORDER BY o.position IS NULL, o.position, h.created DESC, h.rowid DESC`);
+  const setPosition = db.prepare(`INSERT INTO freelancer_contract_order VALUES (?, ?)
+    ON CONFLICT(id) DO UPDATE SET position=excluded.position`);
+  const moveDocument = db.transaction((recordId, type, id, anchor, before) => {
+    const ids = laneIds.all(recordId, type).map(row => row.id);
+    const from = ids.indexOf(id);
+    if (from === -1 || !ids.includes(anchor)) return null;
+    ids.splice(from, 1);
+    ids.splice(ids.indexOf(anchor) + Number(!before), 0, id);
+    ids.forEach((value, position) => setPosition.run(value, position));
+    return ids;
+  });
   const templateOptions = type => {
     if (!contractTypes.includes(type)) return [];
     const custom = templates.find.get(type);
@@ -192,13 +210,13 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const records = db.prepare(`SELECT r.id, r.name, r.email, COALESCE(e.category, 'freelancer') AS category
       FROM freelancer_records r LEFT JOIN freelancer_employment e ON e.record_id=r.id ORDER BY r.name COLLATE NOCASE`).all();
     const documents = db.prepare(`SELECT h.id, h.type, h.record_id AS recordId, h.created, h.filename, h.payload,
-      COALESCE(w.status, 'complete') AS status, COALESCE(w.done, 0) AS done, u.id IS NOT NULL AS uploaded
+      COALESCE(w.status, 'complete') AS status, COALESCE(w.done, 0) AS done, u.id IS NOT NULL AS uploaded, o.position
       FROM freelancer_contract_history h LEFT JOIN freelancer_contract_workflow w ON w.id=h.id
       LEFT JOIN freelancer_contract_uploads u ON u.id=h.id
+      LEFT JOIN freelancer_contract_order o ON o.id=h.id
       ORDER BY h.created DESC, h.rowid DESC`).all().map(row => {
-      const period = contracts.period(row);
       const { payload, ...entry } = row;
-      return { ...entry, period };
+      return { ...entry, ...contracts.details(row) };
     });
     res.json({ records, documents });
   });
@@ -231,6 +249,17 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
       ON CONFLICT(record_id) DO UPDATE SET category=excluded.category`).run(req.params.id, category);
     res.json({ category });
   });
+  router.put('/workspace/records/:id/:type/order', sameOrigin, requireCsrf, (req, res) => {
+    const { id, type } = req.params;
+    const { documentId, anchor, before } = req.body;
+    if (!contractTypes.includes(type) || typeof documentId !== 'string' || typeof anchor !== 'string' ||
+        documentId === anchor || typeof before !== 'boolean') {
+      return res.status(400).json({ error: 'Ungültige Sortierung.' });
+    }
+    const ids = moveDocument(id, type, documentId, anchor, before);
+    if (!ids) return res.status(409).json({ error: 'Die Dokumente liegen nicht mehr in derselben Spur. Bitte neu laden.' });
+    res.json({ ids });
+  });
   router.get('/workspace/templates/:type', (req, res) => {
     res.json(templateOptions(req.params.type).map(row => ({
       name: row.name, version: row.version, variables: Array.isArray(row.variables) ? row.variables : templates.metadata(row).variables,
@@ -240,6 +269,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     if (!uploaded.get(id)) return false;
     db.prepare('DELETE FROM freelancer_contract_uploads WHERE id=?').run(id);
     db.prepare('DELETE FROM freelancer_contract_workflow WHERE id=?').run(id);
+    db.prepare('DELETE FROM freelancer_contract_order WHERE id=?').run(id);
     db.prepare('DELETE FROM freelancer_contract_history WHERE id=?').run(id);
     return true;
   });
@@ -273,7 +303,12 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
         (end !== '' && (!end || contractHistory.calendarDate(end) !== end)) || (start && end && end < start)) {
       return res.status(400).json({ error: 'Bitte prüfe Beginn und Ende des Vertragszeitraums.' });
     }
-    res.json(contracts.updateDetails(row, filename, start || end ? { start, end } : null));
+    const { serviceNumber } = req.body;
+    if (serviceNumber !== undefined && (row.type !== 'service' || typeof serviceNumber !== 'string' ||
+        serviceNumber.length > 120 || /[\p{Cc}\p{Cf}]/u.test(serviceNumber))) {
+      return res.status(400).json({ error: 'Bitte prüfe die Leistungsscheinnummer.' });
+    }
+    res.json(contracts.updateDetails(row, filename, start || end ? { start, end } : null, serviceNumber?.trim()));
   });
   router.get('/workspace/documents/:id/pdf', async (req, res, next) => {
     const row = contracts.get(req.params.id);
