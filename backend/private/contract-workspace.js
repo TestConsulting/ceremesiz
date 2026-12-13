@@ -1,4 +1,4 @@
-/* global BOOT, esc, head, contractKey, contractPersonKeys, contractRecordValues, contractRecord */
+/* global BOOT, esc, head, contractKey, contractPersonKeys, contractRecordValues, contractRecord, manualEmployeeForm, bindManualEmployeeForm */
 'use strict';
 
 const workspaceTypes = { framework: 'Rahmenvertrag', project: 'Projekteinzelvertrag', service: 'Leistungsschein' };
@@ -203,26 +203,13 @@ function viewContractWorkspace(settings = false) {
       (data.length ? '' : '<p class="contract-empty">Keine Treffer.</p>');
   }
   function addPerson() {
-    scene(button('back', 'Übersicht') + '<form data-new-person><h2>Projektmitarbeiter anlegen</h2>' +
-      '<label>Beschäftigungsart <select name="category">' + workspaceOptions({ employee: 'Angestellt', freelancer: 'Freelancer' }, 'employee') +
-      '</select></label>' + Object.entries({ firstName: 'Vorname', lastName: 'Nachname', company: 'Firma',
-        street: 'Straße und Hausnummer', postcode: 'PLZ', city: 'Ort', email: 'E-Mail' }).map(([key, label]) =>
-        '<label>' + label + '<input name="' + key + '"' + (['firstName', 'lastName'].includes(key) ? ' required' : '') +
-        (key === 'email' ? ' type="email"' : '') + '></label>').join('') +
-      '<button class="btn" type="submit">Mitarbeiter anlegen</button></form>');
+    scene(button('back', 'Übersicht') + manualEmployeeForm());
     const form = content.querySelector('form');
-    form.onsubmit = async event => {
-      event.preventDefault();
-      event.submitter.disabled = true;
-      try {
-        const { id } = await workspaceRequest('/workspace/records', {
-          method: 'POST', body: Object.fromEntries(new FormData(form)),
-        });
-        await load();
-        if (form.isConnected) person(id);
-      } catch (error) { message.textContent = error.message; }
-      finally { event.submitter.disabled = false; }
-    };
+    bindManualEmployeeForm(form, message, async id => {
+      await load();
+      if (form.isConnected) person(id);
+    }, dashboard);
+    form.elements.firstName.focus();
   }
   function person(id) {
     const selected = records.find(record => record.id === id);

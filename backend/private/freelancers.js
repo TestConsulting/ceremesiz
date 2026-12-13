@@ -1,4 +1,4 @@
-/* global BOOT, curRoute, esc, go, head, workspaceRequest, workspaceOptions, employmentLabels */
+/* global BOOT, curRoute, esc, go, head, workspaceRequest, employmentLabels */
 'use strict';
 
 async function freelancerApi(path, write = false) {
@@ -42,22 +42,80 @@ async function refreshFreelancerCount() {
 document.addEventListener('visibilitychange', refreshFreelancerCount);
 window.setInterval(refreshFreelancerCount, 30000);
 
+function manualEmployeeForm() {
+  const fields = [
+    ['firstName', 'Vorname', 100, 'given-name'], ['lastName', 'Nachname', 100, 'family-name'],
+    ['email', 'E-Mail', 254, 'email'], ['phone', 'Telefon', 50, 'tel'],
+    ['company', 'Firma', 180, 'organization'], ['street', 'Straße und Hausnummer', 180, 'address-line1'],
+    ['postcode', 'PLZ', 20, 'postal-code'], ['city', 'Ort', 100, 'address-level2'],
+    ['country', 'Land', 100, 'country-name'],
+  ];
+  return '<form data-manual-person class="manual-employee-form"><h2>Mitarbeiter manuell anlegen</h2>' +
+    '<fieldset><legend>Personalangaben</legend><div class="manual-employee-grid">' +
+    fields.map(([key, label, max, autocomplete], index) => '<label class="field">' + label +
+      '<input name="' + key + '" maxlength="' + max + '" autocomplete="' + autocomplete + '"' +
+      (index < 2 ? ' required' : '') + (key === 'email' ? ' type="email"' : key === 'phone' ? ' type="tel"' : '') +
+      '></label>').join('') + '</div>' +
+    '<label class="employee-flag"><input type="checkbox" name="freelancer" value="yes"><span>Freelancer</span></label>' +
+    '<div class="actions manual-employee-actions"><button type="button" class="btn" data-cancel-person>Abbrechen</button>' +
+    '<button type="submit" class="btn primary">Mitarbeiter anlegen</button></div></fieldset></form>';
+}
+
+function bindManualEmployeeForm(form, status, onCreated, onCancel) {
+  const controls = form.querySelector('fieldset');
+  form.querySelector('[data-cancel-person]').onclick = onCancel;
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const { freelancer, ...details } = Object.fromEntries(new FormData(form));
+    controls.disabled = true;
+    status.textContent = '';
+    let created;
+    try {
+      created = await workspaceRequest('/workspace/records', {
+        method: 'POST', body: { ...details, category: freelancer ? 'freelancer' : 'employee' },
+      });
+      if (form.isConnected) await onCreated(created.id);
+    } catch (error) {
+      if (form.isConnected) status.textContent = created ? 'Mitarbeiter angelegt. Bitte aktualisieren, um die Akte zu öffnen.' : error.message;
+    } finally { if (!created) controls.disabled = false; }
+  };
+}
+
 async function viewFreelancers(inbox) {
   const current = curRoute;
   const main = document.querySelector('#main');
-  main.innerHTML = head('tc', 'Freelancer', inbox ? 'Inbox' : 'Mitarbeiterakten')
+  main.innerHTML = head('tc', inbox ? 'Freelancer' : 'TestConsulting', inbox ? 'Inbox' : 'Mitarbeiterakten')
     + '<section class="panel freelancer-panel"><div class="panel-h"><h2>'
     + (inbox ? 'Eingegangene Fragebögen' : 'Mitarbeiterakten') + '</h2><div class="actions">'
     + '<button type="button" class="btn" data-reload>Aktualisieren</button>'
-    + '<button type="button" class="btn primary" data-invite>Fragebogen-Link erstellen</button></div></div>'
+    + '<button type="button" class="btn' + (inbox ? ' primary' : '') + '" data-invite>Fragebogen-Link erstellen</button>'
+    + (inbox ? '' : '<button type="button" class="btn primary" data-new-record>+ Mitarbeiter anlegen</button>') + '</div></div>'
     + '<p class="freelancer-status" data-status role="status"></p><div data-invite-result></div>'
-    + '<div data-records></div><div data-record-detail></div></section>';
+    + '<div class="freelancer-archive' + (inbox ? '' : ' freelancer-archive-split') + '"><div data-records></div>'
+    + '<div data-record-detail>' + (inbox ? '' : '<p class="freelancer-empty">Wähle eine Mitarbeiterakte aus.</p>') + '</div></div></section>';
   const panel = main.querySelector('.freelancer-panel');
   const status = panel.querySelector('[data-status]');
   const list = panel.querySelector('[data-records]');
   const detail = panel.querySelector('[data-record-detail]');
   const invite = panel.querySelector('[data-invite]');
   const reload = panel.querySelector('[data-reload]');
+  const add = panel.querySelector('[data-new-record]');
+  if (add) add.onclick = () => {
+    selected = null;
+    for (const button of list.querySelectorAll('[data-record]')) button.setAttribute('aria-pressed', 'false');
+    detail.innerHTML = manualEmployeeForm();
+    const form = detail.querySelector('form');
+    bindManualEmployeeForm(form, status, async id => {
+      await load();
+      if (!form.isConnected) return;
+      await open(id);
+      status.textContent = 'Mitarbeiterakte angelegt.';
+    }, () => {
+      detail.innerHTML = '<p class="freelancer-empty">Wähle eine Mitarbeiterakte aus.</p>';
+      add.focus();
+    });
+    form.elements.firstName.focus();
+  };
 
   invite.onclick = async () => {
     invite.disabled = true;
@@ -109,11 +167,13 @@ async function viewFreelancers(inbox) {
     const entries = [
       ['Kontakt-E-Mail', d.email],
       ['Telefon', d.phone], ['Firma', d.company],
-      ['Anschrift', [d.street, d.postcode + ' ' + d.city, d.country].join(', ')],
+      ['Anschrift', [d.street, [d.postcode, d.city].filter(Boolean).join(' '), d.country].filter(Boolean).join(', ')],
       ['Kontoinhaber', d.accountHolder], ['IBAN', d.iban], ['Geschäftliche Steuer-Nr. oder USt-IdNr.', d.taxNumber],
     ];
-    detail.innerHTML = '<hr><h2>' + esc(record.name) + '</h2>' +
-      '<label class="field">Beschäftigungsart <select data-record-category>' + workspaceOptions(employmentLabels, record.category) + '</select></label><dl>'
+    detail.innerHTML = '<h2>' + esc(record.name) + '</h2>' +
+      '<div class="employee-employment"><label class="employee-flag"><input type="checkbox" data-record-category' +
+      (record.category === 'freelancer' ? ' checked' : '') + '><span>Freelancer</span></label>' +
+      '<span class="employee-category" data-employment-label>' + esc(employmentLabels[record.category]) + '</span></div><dl>'
       + entries.filter(([, value]) => value).map(([label, value]) => '<dt><strong>' + label
         + '</strong></dt><dd style="margin:0 0 8px;overflow-wrap:anywhere">' + esc(value) + '</dd>').join('')
       + '</dl><div class="actions"><button type="button" class="btn" data-contract>Vertragsverwaltung öffnen</button>'
@@ -128,13 +188,16 @@ async function viewFreelancers(inbox) {
       status.textContent = '';
       try {
         Object.assign(record, await workspaceRequest('/workspace/records/' + id, {
-          method: 'PUT', body: { category: category.value },
+          method: 'PUT', body: { category: category.checked ? 'freelancer' : 'employee' },
         }));
         await load();
-        status.textContent = 'Beschäftigungsart gespeichert.';
+        if (category.isConnected) {
+          detail.querySelector('[data-employment-label]').textContent = employmentLabels[record.category];
+          status.textContent = 'Beschäftigungsart gespeichert.';
+        }
       } catch (error) {
         status.textContent = error.message;
-      } finally { category.value = record.category; category.disabled = false; }
+      } finally { category.checked = record.category === 'freelancer'; category.disabled = false; }
     };
     const review = detail.querySelector('[data-review]');
     if (review) review.onclick = async () => {

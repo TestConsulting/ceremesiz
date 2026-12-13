@@ -193,6 +193,24 @@ textarea{resize:vertical}
 .freelancer-row>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
 .freelancer-row small,.freelancer-row time{display:block;color:var(--muted);font-size:12px}
 .freelancer-row time{max-width:35%;text-align:right}
+.freelancer-panel .panel-h .actions,.manual-employee-actions{display:flex;gap:.55rem;flex-wrap:wrap}
+.freelancer-archive-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:1rem}
+.freelancer-archive [data-record-detail]{min-width:0}
+.freelancer-archive [data-record-detail]:not(:empty){border:1px solid var(--line);border-radius:.7rem;padding:1rem}
+.freelancer-archive [data-record-detail] h2,.manual-employee-form h2{margin:0 0 .75rem;font-size:1.12rem}
+.freelancer-archive:not(.freelancer-archive-split) [data-record-detail]:not(:empty){margin-top:1rem}
+.employee-employment{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.55rem .7rem;border-radius:.45rem;background:#edf6f1}
+.employee-flag,.contract-workspace form label.employee-flag{display:inline-flex;align-items:center;gap:.45rem;margin:0;font-weight:650;cursor:pointer}
+.employee-flag input[type=checkbox]{width:1rem;height:1rem;margin:0;accent-color:#087542}
+.employee-category{font-size:.8rem;color:#355449;border:1px solid #d5e7db;border-radius:1rem;padding:.2rem .55rem;background:#fff}
+.manual-employee-form{margin-top:.7rem}
+.manual-employee-form fieldset{margin:0;padding:0;border:0;min-width:0}
+.manual-employee-form legend{padding:0;margin-bottom:.65rem;color:var(--muted);font-size:.85rem}
+.manual-employee-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.5rem .75rem}
+.manual-employee-grid .field{min-width:0;margin:0 0 .4rem}
+.manual-employee-grid input{width:100%;box-sizing:border-box}
+.manual-employee-actions{margin-top:1rem}
+@media(max-width:850px){.freelancer-archive-split{grid-template-columns:1fr}}
 
 .nav-children{display:grid;gap:2px;margin-left:12px;border-left:1px solid var(--nav-line)}
 .nav .nav-children a{padding-left:12px}
