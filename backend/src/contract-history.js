@@ -6,6 +6,29 @@ const validValues = values => values && typeof values === 'object' && !Array.isA
   Object.keys(values).length <= 100 && Object.entries(values).every(([key, value]) =>
     validKey(key) && typeof value === 'string' && value.length <= 5000 && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value));
 
+function calendarDate(input) {
+  if (typeof input !== 'string') return '';
+  const value = input.trim();
+  const german = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(value);
+  const iso = german ? german[3] + '-' + german[2].padStart(2, '0') + '-' + german[1].padStart(2, '0') : value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const time = new Date(iso);
+  return Number.isFinite(time.valueOf()) && time.toISOString().slice(0, 10) === iso ? iso : '';
+}
+
+function periodFromPayload(payload) {
+  if (payload.period) return { ...payload.period, manual: true };
+  const values = payload.values;
+  const from = keys => keys.map(key => calendarDate(values[key])).find(Boolean) || '';
+  const combined = values.Leistungsschein_Projektbeginn_Projektende || values.Projektzeitraum || values.Zeitraum || '';
+  const range = combined.match(/\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})\b/g) || [];
+  const start = from(['Freelancer_Beginn_des_Auftrages', 'Datum_Auftragsbeginn', 'Beginn_des_Auftrages', 'Auftragsbeginn', 'Datum_Auftragsstart', 'Projektbeginn', 'start'])
+    || (range.length === 2 ? calendarDate(range[0]) : '');
+  const end = from(['Freelancer_Ende_des_Auftrages', 'Datum_Auftragsende', 'Ende_des_Auftrages', 'Auftragsende', 'Projektende', 'end'])
+    || (range.length === 2 ? calendarDate(range[1]) : '');
+  return start && end && start > end ? { start: '', end: '', manual: false } : { start, end, manual: false };
+}
+
 module.exports = function contractHistory(db, secret) {
   const key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'freelancer-contract-history-v1', 32));
   db.exec(`
@@ -47,12 +70,25 @@ module.exports = function contractHistory(db, secret) {
       .run(type, version, encrypt(type, 'config', JSON.stringify(config)));
     return { version, ...config };
   });
+  const readValues = row => JSON.parse(decrypt(row.id, 'values', row.payload));
+  function updateDetails(row, filename, period) {
+    const payload = readValues(row);
+    if (period) payload.period = period;
+    else delete payload.period;
+    db.prepare('UPDATE freelancer_contract_history SET filename=?, payload=? WHERE id=?')
+      .run(filename, encrypt(row.id, 'values', JSON.stringify(payload)), row.id);
+    return { filename, period: periodFromPayload(payload) };
+  }
   function archive(type, recordId, values, format, bytes, roleId, existing, templateVersion, name) {
     const id = existing?.id || crypto.randomUUID();
     const created = existing?.created || new Date().toISOString();
     const filename = name || existing?.filename || names[type] + '.' + format;
     const payload = { values, roleId: typeof roleId === 'string' ? roleId.slice(0, 64) : '' };
     if (Number.isSafeInteger(templateVersion)) payload.templateVersion = templateVersion;
+    if (existing) {
+      const { period } = readValues(existing);
+      if (period) payload.period = period;
+    }
     db.prepare('INSERT INTO freelancer_contract_history VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET filename=excluded.filename, payload=excluded.payload, document=excluded.document')
       .run(id, type, recordId, created, filename, encrypt(id, 'values', JSON.stringify(payload)), encrypt(id, 'document', bytes));
     return { id, filename };
@@ -61,9 +97,10 @@ module.exports = function contractHistory(db, secret) {
     FROM freelancer_contract_history h JOIN freelancer_records r ON h.record_id=r.id
     WHERE h.type=? ORDER BY h.created DESC,h.rowid DESC LIMIT 51 OFFSET ?`).all(type, offset);
   const get = id => db.prepare('SELECT * FROM freelancer_contract_history WHERE id = ?').get(id);
-  return { getConfig, saveConfig, archive, list, get,
-    values: row => JSON.parse(decrypt(row.id, 'values', row.payload)),
+  return { getConfig, saveConfig, archive, list, get, updateDetails,
+    values: readValues, period: row => periodFromPayload(readValues(row)),
     document: row => decrypt(row.id, 'document', row.document),
   };
 };
 module.exports.validValues = validValues;
+module.exports.calendarDate = calendarDate;

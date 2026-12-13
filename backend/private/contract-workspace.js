@@ -8,14 +8,16 @@ const workspacePerson = {
   Freelancer_Strasse_Hausnummer: 'street', Freelancer_Ort: 'city', Freelancer_PLZ: 'postcode',
 };
 const workspaceLegacy = {
-  Freelancer_Beginn_des_Auftrages: ['Datum_Auftragsbeginn', 'start'],
-  Freelancer_Ende_des_Auftrages: ['Datum_Auftragsende', 'end'],
+  Freelancer_Beginn_des_Auftrages: ['Datum_Auftragsbeginn', 'Beginn_des_Auftrages', 'Auftragsbeginn', 'Datum_Auftragsstart', 'Projektbeginn', 'start'],
+  Freelancer_Ende_des_Auftrages: ['Datum_Auftragsende', 'Ende_des_Auftrages', 'Auftragsende', 'Projektende', 'end'],
   Freelancer_Stundensatz: ['Stundensatz', 'hourlyRate'],
   Freelancer_Tagessatz: ['Tagessatz', 'dailyRate'],
   Freelancer_Projektbeschreibung: ['Projektbeschreibung', 'project'],
   Freelancer_Aufgaben: ['Aufgaben', 'duties'],
-  Endkunde_Firmenname: ['Eingesetzter_Kunde', 'client'],
-  Endkunde_Strasse_Hausnummer: ['Kunde_Adresse', 'clientAddress'],
+  Endkunde_Firmenname: ['Eingesetzter_Kunde', 'Eingesetzter_Lunde', 'Endkunde', 'client'],
+  Endkunde_Strasse_Hausnummer: ['Kunde_Adresse', 'Adresse_des_Endkunden', 'clientAddress'],
+  Endkunde_PLZ: ['Kunde_PLZ'],
+  Endkunde_Ort: ['Kunde_Ort'],
   Projektnummer: ['TestConsulting_Projektnummer', 'reference'],
   Leistungsschein_Nummer: ['Leistungsnachweis_Nummer', 'referenz'],
   Leistungsschein_Projekt: ['Projekt', 'Projektbezeichnung'],
@@ -44,6 +46,35 @@ function workspaceValue(type, key, values) {
 }
 
 const workspaceLabel = key => key.replaceAll('_', ' ');
+const reusableProjectFields = new Set(Object.keys(workspaceLegacy)
+  .filter(key => !key.startsWith('Leistungsschein_')).map(contractKey));
+
+function periodLabel(period) {
+  const format = iso => iso.split('-').reverse().join('.');
+  if (period?.start && period.end) return format(period.start) + ' – ' + format(period.end);
+  if (period?.start) return 'ab ' + format(period.start);
+  if (period?.end) return 'bis ' + format(period.end);
+  return 'Zeitraum offen';
+}
+
+function formatTaskLines(input, numbered) {
+  const { value, selectionStart, selectionEnd } = input;
+  const start = selectionStart === 0 ? 0 : value.lastIndexOf('\n', selectionStart - 1) + 1;
+  const endOfLine = value.indexOf('\n', Math.max(start, selectionEnd - Number(selectionEnd > selectionStart)));
+  const end = endOfLine === -1 ? value.length : endOfLine;
+  const original = value.slice(start, end).split('\n');
+  let index = 0;
+  const result = original.map(line => {
+    if (!line.trim() && original.length > 1) return '';
+    const prefix = numbered ? (++index + '. ') : '• ';
+    return prefix + line.replace(/^\s*(?:(?:[•*–-]|\d+\.)[ \t]+)/, '');
+  }).join('\n');
+  if (value.length - (end - start) + result.length > input.maxLength) return;
+  input.setRangeText(result, start, end, 'select');
+  input.focus();
+  if (!value.slice(start, end)) input.setSelectionRange(start + result.length, start + result.length);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
 const workspaceOptions = (options, selected) => Object.entries(options).map(([id, name]) =>
   '<option value="' + esc(id) + '"' + (id === selected ? ' selected' : '') + '>' + esc(name) + '</option>').join('');
 
@@ -116,8 +147,9 @@ function viewContractWorkspace(settings = false) {
       '<label class="contract-status" data-state="' + esc(doc.status) + '"><select aria-label="Dokumentstatus" data-status="' +
       esc(doc.id) + '">' + workspaceOptions(workspaceStatuses, doc.status) + '</select></label></div>' +
       '<div class="contract-doc-info"><strong>' + esc(doc.filename) + '</strong><small>' +
-      (doc.uploaded ? 'Hochgeladen · ' : '') + esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small></div>' +
-      '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) + docAction('rename', 'Umbenennen', doc) +
+      (doc.uploaded ? 'Hochgeladen · ' : '') + esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small>' +
+      '<span class="contract-period" data-empty="' + !(doc.period?.start || doc.period?.end) + '">' + esc(periodLabel(doc.period)) + '</span></div>' +
+      '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) + docAction('rename', 'Dateiname und Zeitraum bearbeiten', doc) +
       (doc.status === 'draft' && !doc.uploaded ? docAction('edit', 'Entwurf bearbeiten', doc) : '') +
       docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div></article>';
   }
@@ -234,6 +266,28 @@ function viewContractWorkspace(settings = false) {
     await showPdf(content.querySelector('iframe'), workspaceRequest('/workspace/documents/' + id + '/pdf', { pdf: true }),
       content.querySelector('[data-preview-status]'));
   }
+  function editDocumentDetails(doc) {
+    const { start = '', end = '', manual } = doc.period || {};
+    scene('<div class="contract-actions">' + button('back-doc-details', 'Zurück') + '<h2>Dokument bearbeiten</h2></div>' +
+      '<form class="contract-document-details"><label>Dateiname <input name="filename" maxlength="125" required value="' +
+      esc(doc.filename) + '"></label><div class="contract-filter"><label>Vertragsbeginn <input type="date" name="start" value="' +
+      esc(start) + '"></label><label>Vertragsende <input type="date" name="end" value="' + esc(end) + '"></label></div>' +
+      '<p class="contract-field-hint">' + (doc.uploaded ? 'Der Zeitraum wird auf der Karte angezeigt.' :
+        'Leere Datumsfelder verwenden den Zeitraum aus dem Vertrag.') + '</p>' +
+      '<button class="btn" type="submit">Speichern</button></form>');
+    const form = content.querySelector('form');
+    form.onsubmit = async event => {
+      event.preventDefault();
+      event.submitter.disabled = true;
+      try {
+        const body = Object.fromEntries(new FormData(form));
+        if (!manual && body.start === start && body.end === end) body.start = body.end = '';
+        Object.assign(doc, await workspaceRequest('/workspace/documents/' + doc.id + '/details', { method: 'PUT', body }));
+        if (form.isConnected) { redraw(); message.textContent = 'Dokumentdaten gespeichert.'; }
+      } catch (error) { message.textContent = error.message; }
+      finally { event.submitter.disabled = false; }
+    };
+  }
   async function editor(type, draftId, selectedVersion) {
     const selectedRecord = recordId;
     const run = scene('<p>Vorlagen werden geladen …</p>');
@@ -248,14 +302,18 @@ function viewContractWorkspace(settings = false) {
       || templates.find(item => draft && item.variables.every(key => Object.hasOwn(draft.values, key)))
       || templates.find(item => item.version === 0) || templates[0];
     let timer;
+    const reuseSources = documents.filter(doc => doc.type === type &&
+      (type === 'project' || (doc.recordId === selectedRecord && !doc.uploaded)));
+    const namesById = new Map(records.map(record => [record.id, record.name]));
     scene('<div class="contract-actions">' + button('back', 'Zurück') + '<h2>' + workspaceTypes[type] +
       '</h2></div><div class="contract-actions"><label>Word-Vorlage <select data-template>' +
       templates.map(item => '<option value="' + item.version + '"' + (item === active ? ' selected' : '') + '>' + esc(item.name) + '</option>').join('') +
       '</select></label>' + (draft ? button('current-layout', 'Aktuelles Layout übernehmen') : '') +
       (!settings && !draftId ? '<label>Aus vorhandenem Dokument <select data-reuse>' + workspaceOptions({
-        "": "Auswählen", ...Object.fromEntries(documents.filter(doc => doc.recordId === selectedRecord && doc.type === type && !doc.uploaded)
-          .map(doc => [doc.id, new Date(doc.created).toLocaleString('de-DE') + ' · ' + workspaceStatuses[doc.status]])),
-      }, '') + '</select></label>' : '') +
+        '': 'Auswählen', ...Object.fromEntries(reuseSources.map(doc => [doc.id, [
+          doc.filename, namesById.get(doc.recordId), new Date(doc.created).toLocaleDateString('de-DE'), workspaceStatuses[doc.status],
+        ].filter(Boolean).join(' · ')])),
+      }, '') + '</select></label><a class="btn" target="_blank" rel="noopener" data-reference hidden>Referenz ansehen</a>' : '') +
       (settings ? '<label>Word-Vorlage hochladen <input type="file" accept=".docx" data-upload></label>' : '') +
       '</div><div class="contract-editor"><section><p data-preview-status></p><iframe title="PDF-Live-Vorschau"></iframe></section>' +
       '<form>' + (settings ? '<h3>Standardwerte</h3>' : '<label>Dateiname <input name="filename" maxlength="120" required value="' +
@@ -295,13 +353,25 @@ function viewContractWorkspace(settings = false) {
           ? (entered?.trim() ? entered : personValue || personValues.fullName || preset || '')
           : entered ?? (personValue || preset || '');
         const hint = companyFallback ? '<small class="contract-field-hint">Ohne Firmenname wird Vor- und Nachname des Freelancers verwendet.</small>' : '';
-        return '<label>' + workspaceLabel(key) + hint + '<textarea maxlength="5000" rows="' +
-          (/beschreibung|aufgaben/i.test(key) ? 4 : 1) + '" name="' + key + '">' + esc(value) + '</textarea></label>';
+        const tasks = workspaceFieldId(type, key) === 'freelanceraufgaben';
+        const textarea = '<textarea maxlength="5000" rows="' + (tasks || /beschreibung/i.test(key) ? 5 : 1) +
+          '" name="' + esc(key) + '"' + (tasks ? ' data-task-input' : '') + '>' + esc(value) + '</textarea>';
+        if (!tasks) return '<label>' + workspaceLabel(key) + hint + textarea + '</label>';
+        return '<div class="contract-task-editor"><label for="contract-tasks-' + esc(key) + '">' + workspaceLabel(key) +
+          '</label><div class="contract-task-toolbar" aria-label="Aufgaben formatieren">' +
+          '<button class="btn" type="button" data-task-format="bullet">• Aufzählung</button>' +
+          '<button class="btn" type="button" data-task-format="ordered">1. Nummerierung</button></div>' +
+          textarea.replace('<textarea', '<textarea id="contract-tasks-' + esc(key) + '"') + '</div>';
       }).join('');
       queuePreview();
     }
     renderFields(draftValues);
     fields.addEventListener('input', queuePreview);
+    fields.addEventListener('click', event => {
+      const button = event.target.closest('[data-task-format]');
+      if (button) formatTaskLines(button.closest('.contract-task-editor').querySelector('[data-task-input]'),
+        button.dataset.taskFormat === 'ordered');
+    });
     function switchTemplate(next) {
       if (!next) return;
       const current = values();
@@ -318,12 +388,28 @@ function viewContractWorkspace(settings = false) {
     };
     const reuse = content.querySelector('[data-reuse]');
     if (reuse) reuse.onchange = async () => {
-      const id = reuse.value;
-      if (!id) return;
+      const reference = content.querySelector('[data-reference]');
+      const source = reuseSources.find(doc => doc.id === reuse.value);
+      reference.hidden = !source;
+      if (!source) return;
+      reference.href = '/api/freelancers/workspace/documents/' + encodeURIComponent(source.id) + '/pdf';
+      if (source.uploaded) {
+        const dates = {};
+        if (source.period?.start) dates.Freelancer_Beginn_des_Auftrages = source.period.start;
+        if (source.period?.end) dates.Freelancer_Ende_des_Auftrages = source.period.end;
+        renderFields(dates, values());
+        message.textContent = Object.keys(dates).length ?
+          'Vertragszeitraum übernommen. Die hochgeladene Datei steht als Referenz bereit.' :
+          'Die hochgeladene Datei steht als Referenz bereit.';
+        return;
+      }
       try {
-        const previous = await workspaceRequest('/contract-history/' + id);
-        if (!form.isConnected || reuse.value !== id) return;
-        renderFields(previous.values);
+        const previous = await workspaceRequest('/contract-history/' + source.id);
+        if (!form.isConnected || reuse.value !== source.id) return;
+        const copied = previous.recordId === selectedRecord ? previous.values :
+          Object.fromEntries(Object.entries(previous.values).filter(([key]) => reusableProjectFields.has(workspaceFieldId(type, key))));
+        renderFields(copied, values());
+        message.textContent = previous.recordId === selectedRecord ? 'Dokumentwerte übernommen.' : 'Projektwerte übernommen.';
       } catch (error) { message.textContent = error.message; }
     };
     if (settings) {
@@ -383,14 +469,8 @@ function viewContractWorkspace(settings = false) {
       if (action === 'upload-document') content.querySelector('[data-document-file="' + value + '"]').click();
       if (action === 'new' || action === 'configure') await editor(value);
       if (action === 'open') await openDocument(value);
-      if (action === 'rename' && doc) {
-        const name = window.prompt('Dateiname', doc.filename.replace(/\.(docx|pdf)$/i, ''));
-        if (name === null) return;
-        Object.assign(doc, await workspaceRequest('/workspace/documents/' + doc.id + '/name', {
-          method: 'PUT', body: { filename: name },
-        }));
-        redraw();
-      }
+      if (action === 'rename' && doc) editDocumentDetails(doc);
+      if (action === 'back-doc-details') redraw();
       if (action === 'edit' && doc) { recordId = doc.recordId; await editor(doc.type, value); }
       if (action === 'done' && doc) await update(doc, doc.status, !doc.done);
     } catch (error) { message.textContent = error.message; }

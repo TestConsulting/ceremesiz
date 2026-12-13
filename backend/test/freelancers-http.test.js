@@ -178,6 +178,15 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
       const updatedUpload = (await listWorkspace()).documents.find(doc => doc.id === id);
       assert.equal(updatedUpload.status, 'draft');
       assert.equal(updatedUpload.uploaded, 1);
+      const datesRoute = '/documents/' + id + '/details';
+      const dateInput = { filename: name, start: '2027-01-01', end: '2027-06-30' };
+      assert.equal((await updateWorkspace(datesRoute, { ...dateInput, start: '2027-02-29' })).status, 400);
+      assert.equal((await updateWorkspace(datesRoute, { ...dateInput, end: '2026-01-01' })).status, 400);
+      assert.equal((await updateWorkspace(datesRoute, dateInput)).status, 200);
+      const savedDates = (await listWorkspace()).documents.find(doc => doc.id === id);
+      assert.deepEqual(savedDates.period, { start: dateInput.start, end: dateInput.end, manual: true });
+      const datedDownload = await fetch(historyUrl + '/' + id + '/download', { headers: reader });
+      assert.deepEqual(Buffer.from(await datedDownload.arrayBuffer()), Buffer.from(bytes));
       const editUpload = await post(workspace + '/records/' + employee.id + '/' + type, {
         documentId: id, status: 'draft', version: 0, values: {},
       }, reader);
@@ -193,6 +202,9 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const currentProject = projectTemplates.find(item => item.version === 0);
     const updatedValues = Object.fromEntries(currentProject.variables.map(key => [key, '']));
     updatedValues.Endkunde_Firmenname = replacement.Eingesetzter_Kunde;
+    updatedValues.Freelancer_Beginn_des_Auftrages = '1.1.2027';
+    updatedValues.Freelancer_Ende_des_Auftrages = '30.06.2027';
+    updatedValues.Freelancer_Aufgaben = '• Dokumentation\n• Testplanung';
     const migratedResponse = await post(updateProject, {
       documentId: oldDraft.id, version: 0, values: updatedValues, status: 'draft',
     }, reader);
@@ -200,6 +212,11 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.deepEqual(await migratedResponse.json(), oldDraft);
     const migrated = await (await fetch(historyUrl + '/' + oldDraft.id, { headers: reader })).json();
     assert.equal(migrated.templateVersion, 0);
+    const migratedCard = (await listWorkspace()).documents.find(doc => doc.id === oldDraft.id);
+    assert.deepEqual(migratedCard.period, { start: '2027-01-01', end: '2027-06-30', manual: false });
+    const withBullets = await (await fetch(historyUrl + '/' + oldDraft.id + '/download', { headers: reader })).arrayBuffer();
+    const bulletXml = new PizZip(Buffer.from(withBullets)).file('word/document.xml').asText();
+    assert.match(bulletXml, /• Dokumentation[\s\S]*?<w:br\s*\/>[\s\S]*?• Testplanung/);
     assert.equal(migrated.values.Endkunde_Firmenname, replacement.Eingesetzter_Kunde);
     assert.equal(migrated.values.Straße_und_Hausnummer, replacement.Straße_und_Hausnummer);
     const serviceValues = Object.fromEntries(bundled.variables.map(key => [key, '']));

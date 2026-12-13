@@ -191,11 +191,15 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   router.get('/workspace', (req, res) => {
     const records = db.prepare(`SELECT r.id, r.name, r.email, COALESCE(e.category, 'freelancer') AS category
       FROM freelancer_records r LEFT JOIN freelancer_employment e ON e.record_id=r.id ORDER BY r.name COLLATE NOCASE`).all();
-    const documents = db.prepare(`SELECT h.id, h.type, h.record_id AS recordId, h.created, h.filename,
+    const documents = db.prepare(`SELECT h.id, h.type, h.record_id AS recordId, h.created, h.filename, h.payload,
       COALESCE(w.status, 'complete') AS status, COALESCE(w.done, 0) AS done, u.id IS NOT NULL AS uploaded
       FROM freelancer_contract_history h LEFT JOIN freelancer_contract_workflow w ON w.id=h.id
       LEFT JOIN freelancer_contract_uploads u ON u.id=h.id
-      ORDER BY h.created DESC, h.rowid DESC`).all();
+      ORDER BY h.created DESC, h.rowid DESC`).all().map(row => {
+      const period = contracts.period(row);
+      const { payload, ...entry } = row;
+      return { ...entry, period };
+    });
     res.json({ records, documents });
   });
   router.post('/workspace/records', sameOrigin, requireCsrf, (req, res) => {
@@ -247,6 +251,18 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     if (!filename) return res.status(400).json({ error: 'Bitte gib einen gültigen Dateinamen ein.' });
     db.prepare('UPDATE freelancer_contract_history SET filename=? WHERE id=?').run(filename, row.id);
     res.json({ filename });
+  });
+  router.put('/workspace/documents/:id/details', sameOrigin, requireCsrf, (req, res) => {
+    const row = contracts.get(req.params.id);
+    if (!row) return res.sendStatus(404);
+    const filename = documentFilename(req.body?.filename, row.filename.endsWith('.pdf') ? 'pdf' : 'docx');
+    if (!filename) return res.status(400).json({ error: 'Bitte gib einen gültigen Dateinamen ein.' });
+    const { start, end } = req.body;
+    if ((start !== '' && (!start || contractHistory.calendarDate(start) !== start)) ||
+        (end !== '' && (!end || contractHistory.calendarDate(end) !== end)) || (start && end && end < start)) {
+      return res.status(400).json({ error: 'Bitte prüfe Beginn und Ende des Vertragszeitraums.' });
+    }
+    res.json(contracts.updateDetails(row, filename, start || end ? { start, end } : null));
   });
   router.get('/workspace/documents/:id/pdf', async (req, res, next) => {
     const row = contracts.get(req.params.id);
