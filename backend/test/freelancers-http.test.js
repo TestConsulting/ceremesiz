@@ -140,6 +140,35 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.deepEqual(await inboxCount(), { pending: 0 });
     const reviewed = await (await fetch(origin + record, { headers: creator })).json();
     assert.ok(reviewed.reviewed);
+    const workspace = api + '/workspace';
+    const listWorkspace = async () => (await fetch(origin + workspace, { headers: reader })).json();
+    const updateWorkspace = (suffix, body) => fetch(origin + workspace + suffix, {
+      method: 'PUT', headers: { ...reader, origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const employee = await (await post(workspace + '/records', { category: 'employee', firstName: 'Test', lastName: 'Person' }, reader)).json();
+    assert.equal((await listWorkspace()).records.find(item => item.id === employee.id).category, 'employee');
+    assert.equal((await updateWorkspace('/records/' + employee.id, { category: 'freelancer' })).status, 200);
+    const bundled = (await (await fetch(origin + workspace + '/templates/service', { headers: reader })).json())[0];
+    assert.ok(bundled.variables.includes('Leistungsschein_Nummer'));
+    assert.ok(bundled.variables.includes('Freelancer_Vorname'));
+    const serviceValues = Object.fromEntries(bundled.variables.map(key => [key, '']));
+    Object.assign(serviceValues, { Leistungsschein_Nummer: 'LS-2026-03', Freelancer_Vorname: 'Test', Freelancer_Nachname: 'Person' });
+    const createService = workspace + '/records/' + employee.id + '/service';
+    const service = { version: 0, values: serviceValues, status: 'draft' };
+    const savedService = await post(createService, service, reader);
+    assert.equal(savedService.status, 200);
+    const { id: serviceId } = await savedService.json();
+    assert.equal((await listWorkspace()).documents.find(item => item.id === serviceId).status, 'draft');
+    assert.equal((await post(createService, { ...service, documentId: serviceId, status: 'complete' }, reader)).status, 200);
+    assert.equal((await updateWorkspace('/documents/' + serviceId, { status: 'signed', done: true })).status, 200);
+    const history = (await listWorkspace()).documents.filter(item => item.id === serviceId);
+    assert.equal(history.length, 1);
+    assert.equal(history[0].status, 'signed');
+    assert.equal(history[0].done, 1);
+    const serviceBytes = await (await fetch(historyUrl + '/' + serviceId + '/download', { headers: reader })).arrayBuffer();
+    const serviceXml = new PizZip(Buffer.from(serviceBytes)).file('word/document.xml').asText();
+    assert.match(serviceXml, /LS-2026-03/);
+    assert.match(serviceXml, /Test Person/);
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();

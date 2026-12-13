@@ -5,6 +5,14 @@ const { requireCsrf, requireSameOriginJson, requireSameOrigin } = require('../mi
 const { parseContract, contractPdf } = require('../freelancer-contracts');
 const { compile, contractTemplates, contractTypes, docxType, maxTemplateSize } = require('../contract-templates');
 const contractHistory = require('../contract-history');
+const previewPdf = require('../contract-preview');
+const fs = require('node:fs');
+const path = require('node:path');
+const defaultNames = { framework: 'Rahmenvertrag', project: 'Projekteinzelvertrag', service: 'Leistungsschein' };
+const defaultTemplates = Object.fromEntries(contractTypes.map(type => {
+  const content = fs.readFileSync(path.join(__dirname, '../contract-defaults', type + '.docx'));
+  return [type, { content, name: defaultNames[type] + '_Template.docx', variables: compile(content).variables, version: 0 }];
+}));
 
 const DAY = 86400000;
 const fields = {
@@ -42,6 +50,9 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const contracts = contractHistory(db, secret);
   const key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'freelancer-record-v1', 32));
   db.exec(`
+    CREATE TABLE IF NOT EXISTS freelancer_employment (
+      record_id TEXT PRIMARY KEY, category TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS freelancer_invites (
       digest TEXT PRIMARY KEY, expires INTEGER NOT NULL, used INTEGER
     );
@@ -62,15 +73,19 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     delete details.invoiceEmail;
     return details;
   }
-  const submit = db.transaction((token, details, now) => {
-    if (!consumeInvite.run(now, digest(token), now).changes) return false;
+  function createRecord(details, now, reviewed) {
     const id = crypto.randomUUID();
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv('aes-256-gcm', key, iv).setAAD(Buffer.from(id));
     const data = Buffer.concat([cipher.update(JSON.stringify(details)), cipher.final()]);
     const payload = Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
     addRecord.run(id, details.firstName + ' ' + details.lastName, details.email, now, payload);
-    return true;
+    if (reviewed) db.prepare('UPDATE freelancer_records SET reviewed=? WHERE id=?').run(now, id);
+    return id;
+  }
+  const submit = db.transaction((token, details, now) => {
+    if (!consumeInvite.run(now, digest(token), now).changes) return false;
+    return createRecord(details, now, false);
   });
   const tokenOk = token => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token);
   const invalidInvite = (res, code = 404) => res.status(code).json({ error: 'Dieser Link ist ungültig, abgelaufen oder wurde bereits verwendet.' });
@@ -147,6 +162,115 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     if (!saved) return res.status(409).json({ error: 'Die Konfiguration wurde geändert. Bitte neu laden.' });
     res.json(saved);
   });
+  const statuses = ['draft', 'complete', 'sent', 'signed'];
+  const workflow = db.prepare(`INSERT INTO freelancer_contract_workflow VALUES (?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET status=excluded.status, done=excluded.done`);
+  const selectWorkflow = db.prepare('SELECT status, done FROM freelancer_contract_workflow WHERE id=?');
+  const templateOptions = type => {
+    if (!contractTypes.includes(type)) return [];
+    const custom = templates.find.get(type);
+    return [...(custom ? [custom] : []), defaultTemplates[type]];
+  };
+  router.get('/workspace', (req, res) => {
+    const records = db.prepare(`SELECT r.id, r.name, COALESCE(e.category, 'freelancer') AS category
+      FROM freelancer_records r LEFT JOIN freelancer_employment e ON e.record_id=r.id ORDER BY r.name COLLATE NOCASE`).all();
+    const documents = db.prepare(`SELECT h.id, h.type, h.record_id AS recordId, h.created, h.filename,
+      COALESCE(w.status, 'complete') AS status, COALESCE(w.done, 0) AS done
+      FROM freelancer_contract_history h LEFT JOIN freelancer_contract_workflow w ON w.id=h.id
+      ORDER BY h.created DESC, h.rowid DESC`).all();
+    res.json({ records, documents });
+  });
+  router.post('/workspace/records', sameOrigin, requireCsrf, (req, res) => {
+    const { category } = req.body;
+    if (!['freelancer', 'employee'].includes(category)) return res.sendStatus(400);
+    const details = {};
+    for (const [key, max] of Object.entries(fields)) {
+      const raw = req.body[key] ?? '';
+      if (typeof raw !== 'string' || raw.length > max || /[\x00-\x1f\x7f]/.test(raw)) {
+        return res.status(400).json({ error: 'Bitte prüfe die Eingaben.' });
+      }
+      details[key] = raw.trim();
+    }
+    if (!details.firstName || !details.lastName || (details.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email))) {
+      return res.status(400).json({ error: 'Bitte prüfe Namen und E-Mail.' });
+    }
+    const id = db.transaction(() => {
+      const recordId = createRecord(details, Date.now(), true);
+      db.prepare('INSERT INTO freelancer_employment VALUES (?, ?)').run(recordId, category);
+      return recordId;
+    })();
+    res.status(201).json({ id });
+  });
+  router.put('/workspace/records/:id', sameOrigin, requireCsrf, (req, res) => {
+    const { category } = req.body;
+    if (!['freelancer', 'employee'].includes(category)) return res.sendStatus(400);
+    if (!findRecord.get(req.params.id)) return res.sendStatus(404);
+    db.prepare(`INSERT INTO freelancer_employment VALUES (?, ?)
+      ON CONFLICT(record_id) DO UPDATE SET category=excluded.category`).run(req.params.id, category);
+    res.json({ category });
+  });
+  router.get('/workspace/templates/:type', (req, res) => {
+    res.json(templateOptions(req.params.type).map(row => ({
+      name: row.name, version: row.version, variables: Array.isArray(row.variables) ? row.variables : templates.metadata(row).variables,
+    })));
+  });
+  router.put('/workspace/documents/:id', sameOrigin, requireCsrf, (req, res) => {
+    const row = contracts.get(req.params.id);
+    if (!row) return res.sendStatus(404);
+    const { status, done } = req.body;
+    if (!statuses.includes(status) || typeof done !== 'boolean') return res.sendStatus(400);
+    workflow.run(row.id, status, Number(done));
+    res.json({ status, done });
+  });
+  router.get('/workspace/documents/:id/pdf', async (req, res, next) => {
+    const row = contracts.get(req.params.id);
+    if (!row) return res.sendStatus(404);
+    try {
+      const content = contracts.document(row);
+      res.type('pdf').send(row.filename.endsWith('.pdf') ? content : await previewPdf(content));
+    } catch (error) {
+      if (error.status === 503) return res.status(503).json({ error: error.message });
+      next(error);
+    }
+  });
+  router.post('/workspace/templates/:type/preview', sameOrigin, requireCsrf, async (req, res, next) => {
+    try {
+      const bytes = renderWorkspaceDocument(req.params.type, req.body);
+      if (!bytes) return res.status(400).json({ error: 'Vorlage oder Eingabefelder sind ungültig. Bitte neu laden.' });
+      res.type('pdf').send(await previewPdf(bytes));
+    } catch (error) {
+      if (error.status === 503) return res.status(503).json({ error: error.message });
+      next(error);
+    }
+  });
+  function renderWorkspaceDocument(type, input) {
+    const template = templateOptions(type).find(row => row.version === input?.version);
+    if (!template || !contractHistory.validValues(input.values)) return null;
+    const { doc, variables } = compile(template.content);
+    if (Object.keys(input.values).length !== variables.length || variables.some(key => !Object.hasOwn(input.values, key))) return null;
+    doc.render(input.values);
+    return doc.toBuffer();
+  }
+  router.post('/workspace/records/:id/:type', sameOrigin, requireCsrf, (req, res) => {
+    const { id, type } = req.params;
+    if (!findRecord.get(id)) return res.sendStatus(404);
+    const { documentId, status } = req.body;
+    if (!['draft', 'complete'].includes(status)) return res.sendStatus(400);
+    const existing = documentId && contracts.get(documentId);
+    if (documentId && (!existing || existing.record_id !== id || existing.type !== type ||
+        selectWorkflow.get(existing.id)?.status !== 'draft')) {
+      return res.status(409).json({ error: 'Dieser Entwurf kann nicht mehr bearbeitet werden.' });
+    }
+    const bytes = renderWorkspaceDocument(type, req.body);
+    if (!bytes) return res.status(400).json({ error: 'Vorlage oder Eingabefelder sind ungültig. Bitte neu laden.' });
+    const saved = db.transaction(() => {
+      const result = contracts.archive(type, id, req.body.values, 'docx', bytes, req.body.roleId, existing, req.body.version);
+      workflow.run(result.id, status, 0);
+      return result;
+    })();
+    res.json(saved);
+  });
+
   router.get('/contract-history', (req, res) => {
     const { type } = req.query, offset = Number(req.query.offset ?? 0);
     if (!contractTypes.includes(type) || !Number.isSafeInteger(offset) || offset < 0) return res.status(400).json({ error: 'Ungültige Historienabfrage.' });

@@ -16,6 +16,10 @@ module.exports = function contractHistory(db, secret) {
       id TEXT PRIMARY KEY, type TEXT NOT NULL, record_id TEXT NOT NULL, created TEXT NOT NULL,
       filename TEXT NOT NULL, payload BLOB NOT NULL, document BLOB NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS freelancer_contract_workflow (
+      id TEXT PRIMARY KEY REFERENCES freelancer_contract_history(id),
+      status TEXT NOT NULL, done INTEGER NOT NULL
+    );
     CREATE INDEX IF NOT EXISTS freelancer_contract_history_type ON freelancer_contract_history(type, created DESC);
   `);
   function encrypt(id, purpose, bytes) {
@@ -43,12 +47,13 @@ module.exports = function contractHistory(db, secret) {
       .run(type, version, encrypt(type, 'config', JSON.stringify(config)));
     return { version, ...config };
   });
-  function archive(type, recordId, values, format, bytes, roleId) {
-    const id = crypto.randomUUID();
-    const created = new Date().toISOString();
+  function archive(type, recordId, values, format, bytes, roleId, existing, templateVersion) {
+    const id = existing?.id || crypto.randomUUID();
+    const created = existing?.created || new Date().toISOString();
     const filename = names[type] + '.' + format;
     const payload = { values, roleId: typeof roleId === 'string' ? roleId.slice(0, 64) : '' };
-    db.prepare('INSERT INTO freelancer_contract_history VALUES (?, ?, ?, ?, ?, ?, ?)')
+    if (Number.isSafeInteger(templateVersion)) payload.templateVersion = templateVersion;
+    db.prepare('INSERT INTO freelancer_contract_history VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET filename=excluded.filename, payload=excluded.payload, document=excluded.document')
       .run(id, type, recordId, created, filename, encrypt(id, 'values', JSON.stringify(payload)), encrypt(id, 'document', bytes));
     return { id, filename };
   }

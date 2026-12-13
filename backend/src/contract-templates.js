@@ -7,6 +7,8 @@ const maxTemplateSize = 5 * 1024 * 1024;
 const docxType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const validKey = key => /^[\p{L}][\p{L}\p{N}_]{0,59}$/u.test(key)
   && !['constructor', 'prototype'].includes(key);
+const combinedName = 'Freelancer_Vorname, Freelancer_Nachname';
+const nameKeys = ['Freelancer_Vorname', 'Freelancer_Nachname'];
 const canonicalKey = key => /^eingesetzter_lunde$/i.test(key) ? 'Eingesetzter_Kunde' : key;
 
 function checkZip(bytes) {
@@ -46,14 +48,15 @@ function compile(bytes) {
   const doc = new Docxtemplater(zip, {
     delimiters: { start: '{{', end: '}}' }, linebreaks: true, errorLogging: false, modules: [inspector],
     parser(tag) {
+      if (tag.trim() === combinedName) return { get: data => nameKeys.map(key => data[key] || '').filter(Boolean).join(' ') };
       const key = canonicalKey(tag.trim());
       if (!validKey(key)) throw Error('Platzhalter müssen die Form {{Firma}} haben.');
       return { get: data => Object.hasOwn(data, key) ? data[key] : '' };
     },
   });
   const tags = inspector.getStructuredTags();
-  if (tags.some(tag => tag.module || !validKey(tag.value?.trim() || ''))) throw Error('Nur einfache Platzhalter wie {{Firma}} werden unterstützt.');
-  const variables = [...new Set(tags.map(tag => canonicalKey(tag.value.trim())))];
+  if (tags.some(tag => tag.module || (tag.value?.trim() !== combinedName && !validKey(tag.value?.trim() || '')))) throw Error('Nur einfache Platzhalter wie {{Firma}} werden unterstützt.');
+  const variables = [...new Set(tags.flatMap(tag => tag.value.trim() === combinedName ? nameKeys : [canonicalKey(tag.value.trim())]))];
   if (!variables.length || variables.length > 100) throw Error('Die Vorlage muss 1 bis 100 unterschiedliche Platzhalter enthalten.');
   return { doc, variables };
 }

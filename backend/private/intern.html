@@ -1,4 +1,25 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><style>
+.contract-workspace .contract-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.contract-workspace .contract-actions label{display:grid;gap:.25rem}
+.contract-workspace select,.contract-workspace textarea{font:inherit;color:inherit;background:var(--card,#fff);border:1px solid var(--line,#d6dfd9);border-radius:.45rem;padding:.45rem}
+.contract-workspace .contract-metrics{display:flex;gap:1rem;margin:1rem 0;flex-wrap:wrap}
+.contract-workspace .contract-metrics span,.contract-doc,.contract-workspace .contract-lane{border:1px solid var(--line,#d6dfd9);border-radius:.7rem;padding:.8rem}
+.contract-workspace .contract-metrics strong{font-size:1.35rem;margin-right:.25rem}
+.contract-workspace .contract-lane{margin:1rem 0}
+.contract-workspace .contract-lane header{display:flex;align-items:center;justify-content:space-between;gap:.7rem}
+.contract-workspace h2{margin:.25rem 0;font-size:1.05rem}
+.contract-workspace .contract-cards{display:flex;gap:.65rem;flex-wrap:wrap;margin-top:.7rem}
+.contract-workspace .contract-doc small{margin-left:.35rem}
+.contract-workspace .contract-doc .contract-actions{margin-top:.55rem}
+.contract-workspace .contract-record{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line,#d6dfd9);padding:.6rem 0}
+.contract-workspace .contract-done[aria-pressed=true]{background:#087542;color:white;border-color:#087542}
+.contract-workspace .contract-editor{display:grid;grid-template-columns:minmax(0,3fr) minmax(15rem,2fr);gap:1rem;margin-top:1rem}
+.contract-workspace iframe{width:100%;height:70vh;min-height:24rem;border:1px solid var(--line,#d6dfd9);border-radius:.55rem;background:#f1f3f2}
+.contract-workspace form label{display:grid;gap:.25rem;margin-bottom:.65rem}
+.contract-workspace textarea{width:100%;box-sizing:border-box;resize:vertical}
+@media(max-width:780px){.contract-workspace .contract-editor{grid-template-columns:1fr}}
+</style>
+</head><body>
 <title>Ceremesiz Holding Intern</title>
 <meta name="robots" content="noindex,nofollow">
 <!--__BOOT__-->
@@ -781,6 +802,7 @@ button.org-node:hover{box-shadow:0 0 0 2px var(--co)}
 <script src="/intern/fibu-cockpit.js?v=__FIBU_UI_VERSION__"></script>
 <script src="/intern/sales.js"></script>
 <script src="/intern/freelancers.js"></script>
+<script src="/intern/contract-workspace.js"></script>
 <script>
 /* ---------------- Helfer ---------------- */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -800,14 +822,13 @@ const CO={holding:{n:'Ceremesiz Holding',c:'var(--c-holding)'},immo:{n:'AC Immo 
 const NAV=[
   {co:'holding',items:[['fibu-holding','Finanzbuchhaltung'],['holding','Beteiligungen & Historie'],['konto','Kontoentwicklung'],['rente','Rentenstatus']]},
   {co:'immo',items:[['fibu-immo','Finanzbuchhaltung'],['portfolio','Immobilienportfolio'],['rendite','Renditekalkulation']]},
-  {co:'tc',items:[['vertrieb','Vertrieb'],['freelancer-vertraege','Vertragswesen'],['marketing','Marketing'],['fibu-tc','Finanzbuchhaltung'],['freelancer-akten','Mitarbeiterakten']]},
+  {co:'tc',items:[['vertrieb','Vertrieb'],['freelancer-vertraege','Vertragsverwaltung'],['marketing','Marketing'],['fibu-tc','Finanzbuchhaltung'],['freelancer-akten','Mitarbeiterakten']]},
   {co:'ppt',items:[['ppt','Übersicht']]}
 ];
 const TOP_NAV=[['dashboard','Übersicht'],['freelancer-inbox','Inbox'],['board','Aufgaben']];
 const NAV_ICONS={dashboard:'⌂','freelancer-inbox':'✉',board:'▤',settings:'⚙'};
 const NAV_CHILDREN={
   vertrieb:[['vertrieb-master','Master Template'],['vertrieb-projekte','Projekte/Freigaben']],
-  'freelancer-vertraege':[['vertrag-rahmen','Rahmenvertrag'],['vertrag-projekt','Projekteinzelvertrag'],['vertrag-leistung','Leistungsnachweis']]
 };
 const position=(items,parent)=>items.map(([id,name],index)=>({id,name,parent,order:(index+1)*10,hidden:false}));
 const NAV_PAGES=[
@@ -817,7 +838,10 @@ const NAV_PAGES=[
 ];
 let sidebarSettings=BOOT.sidebarSettings;
 const navPosition=page=>sidebarSettings.layout?.[page.id]||page;
-const sidebarEntry=(kind,id,name)=>sidebarSettings[kind][id]||{name,beta:false};
+const sidebarEntry=(kind,id,name)=>{
+  const saved=sidebarSettings[kind][id];
+  return saved && !(id==='freelancer-vertraege' && saved.name==='Vertragswesen') ? saved : {name,beta:saved?.beta||false};
+};
 const sidebarBadge=entry=>entry.beta?'<span class="beta-badge">Beta</span>':'';
 function sidebarLink(id,name,r,top=false){
   const entry=sidebarEntry('items',id,name);
@@ -850,7 +874,7 @@ function renderNav(r){
     const label=`<span class="dot" style="background:${CO[g.co].c}"></span>${esc(entry.name)}${sidebarBadge(entry)}`;
     const heading=`nav-grp-h ${entry.beta?'beta':''}`;
     return `<details class="nav-grp-fold" data-nav-group="${g.co}" ${navFolded.has(g.co)?'':'open'}><summary class="${heading}">${label}<span class="nav-grp-arrow" aria-hidden="true">›</span></summary><div class="nav-grp">${branch('group-'+g.co)}</div></details>`;
-  }).join('')+`${sidebarLink("settings","Einstellungen",r,true)}<a href="#settings-vertragswesen" class="${r==='settings-vertragswesen'?'on':''}" style="padding-left:30px">Vertragswesen-Konfig</a><a href="#settings-fibu" class="${r==='settings-fibu'?'on':''}" style="padding-left:30px">FiBu</a><a href="#settings-portals" class="${r==='settings-portals'?'on':''}" style="padding-left:30px">Lieferantenportale</a>${BOOT.salesPilot?`<span style="display:block;padding-left:12px">${sidebarLink("settings-vertrieb","Vertriebskonfig",r)}</span>`:""}`;
+  }).join('')+`${sidebarLink("settings","Einstellungen",r,true)}<a href="#settings-vertragswesen" class="${r==='settings-vertragswesen'?'on':''}" style="padding-left:30px">Vorlagen-Konfiguration</a><a href="#settings-fibu" class="${r==='settings-fibu'?'on':''}" style="padding-left:30px">FiBu</a><a href="#settings-portals" class="${r==='settings-portals'?'on':''}" style="padding-left:30px">Lieferantenportale</a>${BOOT.salesPilot?`<span style="display:block;padding-left:12px">${sidebarLink("settings-vertrieb","Vertriebskonfig",r)}</span>`:""}`;
   const groups=[...nav.querySelectorAll('details[data-nav-group]')];
   groups.forEach(group=>group.ontoggle=()=>{if(group.isConnected)saveNavFold(groups);});
   renderFreelancerCount();
@@ -987,7 +1011,7 @@ if(!emps){
 }
 
 /* ---------------- Routing ---------------- */
-const ROUTES={'settings-vertragswesen':()=>viewContractConfig(),'vertrag-rahmen':()=>viewFreelancerContract('framework'),'vertrag-projekt':()=>viewFreelancerContract('project'),'vertrag-leistung':()=>viewFreelancerContract('service'),'freelancer-vertraege':()=>viewFreelancerContracts(),'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"settings-vertrieb":()=>viewSales("settings"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
+const ROUTES={'settings-vertragswesen':()=>viewContractWorkspace(true),'vertrag-rahmen':()=>viewContractWorkspace(),'vertrag-projekt':()=>viewContractWorkspace(),'vertrag-leistung':()=>viewContractWorkspace(),'freelancer-vertraege':()=>viewContractWorkspace(),'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"settings-vertrieb":()=>viewSales("settings"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
 function route(){
   const h=curRoute||'dashboard';
   if(!auth.get()){location.replace('/#login');return}
@@ -1017,7 +1041,7 @@ function viewSettings(){
     const entry=sidebarEntry(kind,id,defaultName),field=`setting-${kind}-${id}`;
     return `<div class="settings-row"><label for="${field}">${esc(defaultName)}</label><input id="${field}" type="text" data-kind="${kind}" data-id="${id}" value="${esc(entry.name)}" maxlength="60" required><label class="settings-beta"><input type="checkbox" data-beta="${kind}-${id}" ${entry.beta?'checked':''}> Beta</label>${kind==='items'?placement(id):''}</div>`;
   };
-  $('#main').innerHTML=head(null,'Einstellungen','Seitenleiste verwalten','<a class="btn" href="#settings-fibu">FiBu-Konfiguration</a><a class="btn" href="#settings-vertragswesen">Vertragswesen-Konfig</a>')+`
+  $('#main').innerHTML=head(null,'Einstellungen','Seitenleiste verwalten','<a class="btn" href="#settings-fibu">FiBu-Konfiguration</a><a class="btn" href="#settings-vertragswesen">Vorlagen-Konfiguration</a>')+`
     <form id="sidebarSettingsForm" class="panel">
       <div class="panel-h"><h2>Namen, Unterseiten und Reihenfolge</h2></div>
       <p class="muted">Diese Einstellungen gelten für alle Benutzer. Kleinere Positionswerte stehen weiter oben. Ausgeblendete Seiten bleiben über ihre direkte Adresse erreichbar.</p>

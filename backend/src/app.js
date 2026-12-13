@@ -112,7 +112,7 @@ function createApp(options = {}) {
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
     res.type('html').send(html);
   });
-  app.get(['/intern/sales.js', '/intern/freelancers.js'], requireAuthPage, (req,res) => {
+  app.get(['/intern/sales.js', '/intern/freelancers.js', '/intern/contract-workspace.js'], requireAuthPage, (req,res) => {
     res.set('Cache-Control','no-store').sendFile(path.join(PRIVATE_DIR,path.basename(req.path)));
   });
   app.get('/intern/fibu.js', requireAuthPage, (req, res) => {
