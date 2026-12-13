@@ -47,10 +47,10 @@ module.exports = function contractHistory(db, secret) {
       .run(type, version, encrypt(type, 'config', JSON.stringify(config)));
     return { version, ...config };
   });
-  function archive(type, recordId, values, format, bytes, roleId, existing, templateVersion) {
+  function archive(type, recordId, values, format, bytes, roleId, existing, templateVersion, name) {
     const id = existing?.id || crypto.randomUUID();
     const created = existing?.created || new Date().toISOString();
-    const filename = names[type] + '.' + format;
+    const filename = name || existing?.filename || names[type] + '.' + format;
     const payload = { values, roleId: typeof roleId === 'string' ? roleId.slice(0, 64) : '' };
     if (Number.isSafeInteger(templateVersion)) payload.templateVersion = templateVersion;
     db.prepare('INSERT INTO freelancer_contract_history VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET filename=excluded.filename, payload=excluded.payload, document=excluded.document')

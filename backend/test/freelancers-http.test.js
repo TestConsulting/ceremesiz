@@ -154,10 +154,11 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const serviceValues = Object.fromEntries(bundled.variables.map(key => [key, '']));
     Object.assign(serviceValues, { Leistungsschein_Nummer: 'LS-2026-03', Freelancer_Vorname: 'Test', Freelancer_Nachname: 'Person' });
     const createService = workspace + '/records/' + employee.id + '/service';
-    const service = { version: 0, values: serviceValues, status: 'draft' };
+    const service = { version: 0, values: serviceValues, status: 'draft', filename: 'Leistungsnachweis Dezember' };
     const savedService = await post(createService, service, reader);
     assert.equal(savedService.status, 200);
-    const { id: serviceId } = await savedService.json();
+    const { id: serviceId, filename: serviceName } = await savedService.json();
+    assert.equal(serviceName, 'Leistungsnachweis Dezember.docx');
     assert.equal((await listWorkspace()).documents.find(item => item.id === serviceId).status, 'draft');
     assert.equal((await post(createService, { ...service, documentId: serviceId, status: 'complete' }, reader)).status, 200);
     assert.equal((await updateWorkspace('/documents/' + serviceId, { status: 'signed', done: true })).status, 200);
@@ -165,10 +166,35 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.equal(history.length, 1);
     assert.equal(history[0].status, 'signed');
     assert.equal(history[0].done, 1);
+    const rename = '/documents/' + serviceId + '/name';
+    assert.equal((await updateWorkspace(rename, { filename: '../Ungültig' })).status, 400);
+    assert.deepEqual(await (await updateWorkspace(rename, { filename: 'Leistungsschein geprüft.docx' })).json(),
+      { filename: 'Leistungsschein geprüft.docx' });
+    assert.equal((await listWorkspace()).documents.find(item => item.id === serviceId).filename, 'Leistungsschein geprüft.docx');
     const serviceBytes = await (await fetch(historyUrl + '/' + serviceId + '/download', { headers: reader })).arrayBuffer();
     const serviceXml = new PizZip(Buffer.from(serviceBytes)).file('word/document.xml').asText();
     assert.match(serviceXml, /LS-2026-03/);
     assert.match(serviceXml, /Test Person/);
+    if (process.env.ASTRA_REQUIRE_BROWSER_TEST === '1') {
+      const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      for (const [type, field] of [['project', 'Projektnummer'], ['framework', 'Freelancer_Firmenname']]) {
+        const [template] = (await (await fetch(origin + workspace + '/templates/' + type, { headers: reader })).json())
+          .filter(item => item.version === 0);
+        const previewValues = Object.fromEntries(template.variables.map(key => [key, '']));
+        previewValues[field] = 'ASTRAPDF2026';
+        const response = await post(workspace + '/templates/' + type + '/preview', { version: 0, values: previewValues }, reader);
+        assert.equal(response.status, 200);
+        const task = getDocument({ data: new Uint8Array(await response.arrayBuffer()), useSystemFonts: true });
+        try {
+          const pdf = await task.promise;
+          const page = await pdf.getPage(1);
+          const data = await page.getTextContent();
+          const text = data.items.map(item => item.str).join(' ');
+          assert.match(text, /ASTRAPDF2026/);
+          assert.match(text, /info@TestConsulting\.de/i);
+        } finally { await task.destroy(); }
+      }
+    }
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();

@@ -67,7 +67,7 @@ function viewContractWorkspace(settings = false) {
     action + '" data-value="' + esc(value) + '">' + esc(label) + '</button>';
   const docCard = doc => '<article class="contract-doc"><strong>' + esc(doc.filename) + '</strong> <small>' +
     esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small><div class="contract-actions">' +
-    button('open', 'Ansehen', doc.id) + (doc.status === 'draft' ? button('edit', 'Entwurf bearbeiten', doc.id) : '') +
+    button('open', 'Ansehen', doc.id) + button('rename', 'Umbenennen', doc.id) + (doc.status === 'draft' ? button('edit', 'Entwurf bearbeiten', doc.id) : '') +
     '<select aria-label="Dokumentstatus" data-status="' + esc(doc.id) + '">' + workspaceOptions(workspaceStatuses, doc.status) +
     '</select><button type="button" class="btn contract-done" aria-label="Arbeiten abgeschlossen" aria-pressed="' +
     Boolean(doc.done) + '" data-action="done" data-value="' + esc(doc.id) + '">✓</button></div></article>';
@@ -130,7 +130,7 @@ function viewContractWorkspace(settings = false) {
   }
   function settingsHome() {
     scene(Object.entries(workspaceTypes).map(([type, label]) => '<section class="contract-lane"><header><h2>' +
-      label + '</h2>' + button('configure', 'Vorlagen bearbeiten', type) + '</header><p>Standardwerte und Rollenvorlagen</p></section>').join(''));
+      label + '</h2>' + button('configure', 'Vorlagen bearbeiten', type) + '</header><p>Standardwerte und Word-Vorschau</p></section>').join(''));
   }
   async function showPdf(frame, request, report) {
     const owner = {};
@@ -140,7 +140,7 @@ function viewContractWorkspace(settings = false) {
       if (!frame.isConnected || frameOwner !== owner) return;
       clearPreview();
       frameUrl = URL.createObjectURL(pdf);
-      frame.src = frameUrl;
+      frame.src = frameUrl + '#view=FitH&navpanes=0';
       report.textContent = '';
     } catch (error) {
       if (frame.isConnected && frameOwner === owner) report.textContent = error.message;
@@ -153,7 +153,7 @@ function viewContractWorkspace(settings = false) {
     await showPdf(content.querySelector('iframe'), workspaceRequest('/workspace/documents/' + id + '/pdf', { pdf: true }),
       content.querySelector('[data-preview-status]'));
   }
-  async function editor(type, draftId) {
+  async function editor(type, draftId, selectedVersion) {
     const selectedRecord = recordId;
     const run = scene('<p>Vorlagen werden geladen …</p>');
     const [templates, config, details, draft] = await Promise.all([
@@ -163,34 +163,31 @@ function viewContractWorkspace(settings = false) {
       draftId ? workspaceRequest('/contract-history/' + draftId) : null,
     ]);
     if (run !== generation || !shell.isConnected) return;
-    let active = templates.find(item => draft && item.variables.every(key => Object.hasOwn(draft.values, key))) || templates[0];
-    let roleId = draft?.roleId || '';
-    if (!config.roles.some(role => role.id === roleId)) roleId = '';
+    let active = templates.find(item => item.version === (selectedVersion ?? draft?.templateVersion))
+      || templates.find(item => draft && item.variables.every(key => Object.hasOwn(draft.values, key)))
+      || templates.find(item => item.version === 0) || templates[0];
     let timer;
     scene('<div class="contract-actions">' + button('back', 'Zurück') + '<h2>' + workspaceTypes[type] +
       '</h2></div><div class="contract-actions"><label>Word-Vorlage <select data-template>' +
       templates.map(item => '<option value="' + item.version + '"' + (item === active ? ' selected' : '') + '>' + esc(item.name) + '</option>').join('') +
-      '</select></label><label>Voreinstellung <select data-role></select></label>' +
+      '</select></label>' +
       (!settings && !draftId ? '<label>Aus vorhandenem Dokument <select data-reuse>' + workspaceOptions({
         "": "Auswählen", ...Object.fromEntries(documents.filter(doc => doc.recordId === selectedRecord && doc.type === type)
           .map(doc => [doc.id, new Date(doc.created).toLocaleString('de-DE') + ' · ' + workspaceStatuses[doc.status]])),
       }, '') + '</select></label>' : '') +
-      (settings ? '<button class="btn" type="button" data-add-role>Rolle hinzufügen</button><label>Word-Vorlage hochladen <input type="file" accept=".docx" data-upload></label>' : '') +
+      (settings ? '<label>Word-Vorlage hochladen <input type="file" accept=".docx" data-upload></label>' : '') +
       '</div><div class="contract-editor"><section><p data-preview-status></p><iframe title="PDF-Live-Vorschau"></iframe></section>' +
-      '<form><div data-fields></div><div class="contract-actions">' +
-      (settings ? '<button class="btn" type="submit">Vorlage speichern</button>' :
+      '<form>' + (settings ? '<h3>Standardwerte</h3>' : '<label>Dateiname <input name="filename" maxlength="120" required value="' +
+        esc((documents.find(doc => doc.id === draftId)?.filename || workspaceTypes[type] + '.docx').replace(/\\.docx$/i, '')) + '"></label>') +
+      '<div data-fields></div><div class="contract-actions">' +
+      (settings ? '<button class="btn" type="submit">Standardwerte speichern</button>' :
         '<button class="btn" type="submit" value="draft">Entwurf speichern</button><button class="btn" type="submit" value="complete">Dokument erstellen</button>') +
       '</div></form></div>');
     const frame = content.querySelector('iframe');
     const report = content.querySelector('[data-preview-status]');
-    const roleSelect = content.querySelector('[data-role]');
     const fields = content.querySelector('[data-fields]');
     const form = content.querySelector('form');
-    const role = () => config.roles.find(item => item.id === roleId);
     const values = () => Object.fromEntries([...fields.querySelectorAll('textarea')].map(input => [input.name, input.value]));
-    const refreshRole = () => {
-      roleSelect.innerHTML = workspaceOptions({ '': 'Standardwerte', ...Object.fromEntries(config.roles.map(item => [item.id, item.name])) }, roleId);
-    };
     function queuePreview() {
       clearTimeout(timer);
       frameOwner = undefined;
@@ -203,27 +200,24 @@ function viewContractWorkspace(settings = false) {
       }, 700);
     }
     function renderFields(saved) {
-      const presets = settings ? (role()?.values || config.defaults) : { ...config.defaults, ...role()?.values };
+      const presets = config.defaults;
+      const personValues = details && contractRecordValues(details.details, active.variables);
       fields.innerHTML = active.variables.map(key => {
         const property = workspacePerson[key] || contractPersonKeys[contractKey(key)];
-        if (settings && property) return '<label>' + workspaceLabel(key) + '<textarea name="' + key +
-          '" readonly placeholder="Aus der Mitarbeiterakte"></textarea></label>';
         const aliases = workspaceLegacy[key] || [];
         const preset = presets[key] ?? aliases.map(alias => presets[alias]).find(value => value !== undefined);
-        const value = saved?.[key] ?? (property && details ? contractRecordValues(details.details, active.variables)[property] : preset) ?? '';
+        const value = saved?.[key] ?? ((property && personValues?.[property]) || preset || '');
         return '<label>' + workspaceLabel(key) + '<textarea maxlength="5000" rows="' +
           (/beschreibung|aufgaben/i.test(key) ? 4 : 1) + '" name="' + key + '">' + esc(value) + '</textarea></label>';
       }).join('');
       queuePreview();
     }
-    refreshRole();
     renderFields(draft?.values);
-    form.addEventListener('input', queuePreview);
+    fields.addEventListener('input', queuePreview);
     content.querySelector('[data-template]').onchange = event => {
       active = templates.find(item => item.version === Number(event.target.value));
       renderFields();
     };
-    roleSelect.onchange = () => { roleId = roleSelect.value; renderFields(); };
     const reuse = content.querySelector('[data-reuse]');
     if (reuse) reuse.onchange = async () => {
       const id = reuse.value;
@@ -235,15 +229,6 @@ function viewContractWorkspace(settings = false) {
       } catch (error) { message.textContent = error.message; }
     };
     if (settings) {
-      content.querySelector('[data-add-role]').onclick = () => {
-        if (config.roles.length >= 30) return;
-        const name = window.prompt('Name der Rolle');
-        if (!name?.trim()) return;
-        roleId = crypto.randomUUID();
-        config.roles.push({ id: roleId, name: name.trim().slice(0, 100), values: {} });
-        refreshRole();
-        renderFields();
-      };
       content.querySelector('[data-upload]').onchange = async event => {
         const file = event.target.files[0];
         if (!file) return;
@@ -254,7 +239,8 @@ function viewContractWorkspace(settings = false) {
               'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
           });
           if (!response.ok) throw Error((await response.json()).error || 'Upload fehlgeschlagen.');
-          await editor(type);
+          const { template } = await response.json();
+          await editor(type, undefined, template.version);
         } catch (error) { message.textContent = error.message; }
       };
     }
@@ -264,14 +250,12 @@ function viewContractWorkspace(settings = false) {
       for (const control of form.querySelectorAll('button')) control.disabled = true;
       try {
         if (settings) {
-          const configured = Object.fromEntries(Object.entries(values()).filter(([key]) => !workspacePerson[key] && !Object.hasOwn(contractPersonKeys, contractKey(key))));
-          if (role()) role().values = { ...role().values, ...configured };
-          else config.defaults = { ...config.defaults, ...configured };
+          config.defaults = { ...config.defaults, ...values() };
           Object.assign(config, await workspaceRequest('/contract-config/' + type, { method: 'PUT', body: config }));
-          message.textContent = 'Vorlage gespeichert.';
+          message.textContent = 'Standardwerte gespeichert.';
         } else {
           await workspaceRequest('/workspace/records/' + selectedRecord + '/' + type, { method: 'POST',
-            body: { version: active.version, values: values(), roleId, documentId: draftId, status: submit.value } });
+            body: { version: active.version, values: values(), filename: form.elements.filename.value, documentId: draftId, status: submit.value } });
           await load();
           if (form.isConnected) person(selectedRecord);
         }
@@ -300,6 +284,14 @@ function viewContractWorkspace(settings = false) {
       if (action === 'add-person') addPerson();
       if (action === 'new' || action === 'configure') await editor(value);
       if (action === 'open') await openDocument(value);
+      if (action === 'rename' && doc) {
+        const name = window.prompt('Dateiname', doc.filename.replace(/\.(docx|pdf)$/i, ''));
+        if (name === null) return;
+        Object.assign(doc, await workspaceRequest('/workspace/documents/' + doc.id + '/name', {
+          method: 'PUT', body: { filename: name },
+        }));
+        redraw();
+      }
       if (action === 'edit' && doc) { recordId = doc.recordId; await editor(doc.type, value); }
       if (action === 'done' && doc) await update(doc, doc.status, !doc.done);
     } catch (error) { message.textContent = error.message; }

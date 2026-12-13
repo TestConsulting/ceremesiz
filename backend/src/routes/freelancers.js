@@ -14,6 +14,14 @@ const defaultTemplates = Object.fromEntries(contractTypes.map(type => {
   return [type, { content, name: defaultNames[type] + '_Template.docx', variables: compile(content).variables, version: 0 }];
 }));
 
+function documentFilename(input, extension) {
+  if (typeof input !== 'string') return null;
+  const name = input.normalize('NFC').trim().replace(/\.(docx|pdf)$/i, '').trim();
+  if (!name || name.length > 120 || /[<>:"/\\|?*\p{Cc}\p{Cf}]/u.test(name) || /[. ]$/.test(name) ||
+      /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name)) return null;
+  return name + '.' + extension;
+}
+
 const DAY = 86400000;
 const fields = {
   firstName: 100, lastName: 100, email: 254, phone: 50, company: 180,
@@ -222,6 +230,14 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     workflow.run(row.id, status, Number(done));
     res.json({ status, done });
   });
+  router.put('/workspace/documents/:id/name', sameOrigin, requireCsrf, (req, res) => {
+    const row = contracts.get(req.params.id);
+    if (!row) return res.sendStatus(404);
+    const filename = documentFilename(req.body?.filename, row.filename.endsWith('.pdf') ? 'pdf' : 'docx');
+    if (!filename) return res.status(400).json({ error: 'Bitte gib einen gültigen Dateinamen ein.' });
+    db.prepare('UPDATE freelancer_contract_history SET filename=? WHERE id=?').run(filename, row.id);
+    res.json({ filename });
+  });
   router.get('/workspace/documents/:id/pdf', async (req, res, next) => {
     const row = contracts.get(req.params.id);
     if (!row) return res.sendStatus(404);
@@ -261,10 +277,12 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
         selectWorkflow.get(existing.id)?.status !== 'draft')) {
       return res.status(409).json({ error: 'Dieser Entwurf kann nicht mehr bearbeitet werden.' });
     }
+    const filename = req.body.filename === undefined ? undefined : documentFilename(req.body.filename, 'docx');
+    if (filename === null) return res.status(400).json({ error: 'Bitte gib einen gültigen Dateinamen ein.' });
     const bytes = renderWorkspaceDocument(type, req.body);
     if (!bytes) return res.status(400).json({ error: 'Vorlage oder Eingabefelder sind ungültig. Bitte neu laden.' });
     const saved = db.transaction(() => {
-      const result = contracts.archive(type, id, req.body.values, 'docx', bytes, req.body.roleId, existing, req.body.version);
+      const result = contracts.archive(type, id, req.body.values, 'docx', bytes, req.body.roleId, existing, req.body.version, filename);
       workflow.run(result.id, status, 0);
       return result;
     })();
