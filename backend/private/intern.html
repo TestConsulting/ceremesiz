@@ -10,16 +10,29 @@
 .contract-workspace .contract-filter label{display:grid;gap:.35rem;font-size:.86rem;font-weight:600;min-width:9rem}
 .contract-workspace .contract-filter label:first-child{flex:1;min-width:min(100%,14rem)}
 .contract-workspace .contract-result-count{color:#4a5b53;margin:1rem 0 .45rem;font-size:.85rem}
-.contract-workspace .contract-person-row{display:flex;gap:1rem;align-items:center;padding:.65rem .35rem;border-bottom:1px solid var(--line,#d6dfd9);flex-wrap:wrap}
+.contract-workspace .contract-person-row{display:grid;grid-template-columns:minmax(10rem,1fr) max-content minmax(0,2.4fr) max-content;gap:.65rem .9rem;align-items:center;padding:.85rem .35rem;border-bottom:1px solid var(--line,#d6dfd9)}
+.contract-workspace .contract-record-summary{min-width:0;display:grid;gap:.35rem}
+.contract-workspace .contract-terms,.contract-workspace .contract-coverage{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
+.contract-workspace .contract-term,.contract-workspace .contract-coverage-tag{background:#f1f3f5;color:#46535b;border-radius:.32rem;padding:.22rem .45rem;line-height:1.28}
+.contract-workspace .contract-term{font-size:.84rem;font-weight:650}
+.contract-workspace .contract-coverage-tag,.contract-workspace .contract-coverage-count{font-size:.77rem}
+.contract-workspace .contract-coverage-count{font-weight:700;color:#4a5b53;margin-right:.12rem}
+.contract-workspace .contract-term[data-state=active],.contract-workspace .contract-coverage-tag[data-state=signed]{color:#145c3d;background:#e6f4eb}
+.contract-workspace .contract-term[data-state=upcoming],.contract-workspace .contract-coverage-tag[data-state=complete]{color:#174c85;background:#e9f2ff}
+.contract-workspace .contract-term[data-state=expired]{color:#95283a;background:#fbe9ed}
+.contract-workspace .contract-term[data-state=pending],.contract-workspace .contract-coverage-tag[data-state=draft]{color:#754500;background:#fff2d6}
+.contract-workspace .contract-coverage-tag[data-state=sent]{color:#654487;background:#f1eafd}
+@media(max-width:1050px){.contract-workspace .contract-person-row{grid-template-columns:minmax(0,1fr) max-content max-content}.contract-workspace .contract-record-summary{grid-row:2;grid-column:1/-1}}
 .contract-workspace .contract-person-info{display:flex;gap:.65rem;align-items:center;min-width:0;flex:1}
 .contract-workspace .contract-person-info .btn{background:transparent;border:0;padding:0;color:var(--contract-accent);font-weight:700;text-align:left;overflow-wrap:anywhere}
 .contract-workspace .contract-person-info small{display:block;color:#4a5b53;overflow-wrap:anywhere}
 .contract-workspace .contract-initials{display:grid;place-items:center;flex:none;width:2.25rem;height:2.25rem;border-radius:50%;background:var(--contract-soft);color:var(--contract-accent);font-weight:700}
 .contract-workspace .contract-tag,.contract-workspace .contract-lane-count{border-radius:1rem;padding:.2rem .55rem;font-size:.78rem;background:#edf0f3;color:#344a58;white-space:nowrap}
 .contract-workspace .contract-tag[data-kind=freelancer]{background:var(--contract-soft);color:var(--contract-accent)}
-.contract-workspace .contract-person-count,.contract-workspace .contract-empty,.contract-workspace .contract-field-hint{font-size:.85rem;color:#4a5b53}
+.contract-workspace .contract-empty,.contract-workspace .contract-field-hint{font-size:.85rem;color:#4a5b53}
 .contract-workspace .contract-field-hint{font-weight:400}
-.contract-workspace .contract-person-count{white-space:nowrap}
+.contract-workspace .contract-copy-hint{color:#4a5b53;font-size:.84rem;margin:.5rem 0 .7rem}
+.contract-workspace textarea[data-copy-review]{background:#edf0f2;border-color:#cdd5d9}
 .contract-workspace .contract-table-scroll{overflow:auto;border:1px solid var(--line,#d6dfd9);border-radius:.7rem}
 .contract-workspace .contract-service-table{width:100%;border-collapse:collapse;min-width:880px}
 .contract-workspace .contract-service-table th,.contract-workspace .contract-service-table td{padding:.68rem .75rem;text-align:left;vertical-align:middle;border-bottom:1px solid var(--line,#d6dfd9)}

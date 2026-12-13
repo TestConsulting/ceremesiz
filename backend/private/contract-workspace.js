@@ -20,7 +20,7 @@ const workspaceLegacy = {
   Endkunde_PLZ: ['Kunde_PLZ'],
   Endkunde_Ort: ['Kunde_Ort'],
   Projektnummer: ['TestConsulting_Projektnummer', 'reference'],
-  Leistungsschein_Nummer: ['Leistungsnachweis_Nummer', 'referenz'],
+  Leistungsschein_Nummer: ['Leistungsnachweis_Nummer', 'Leistungsschein_Nr', 'Leistungsscheinnummer', 'referenz', 'reference'],
   Leistungsschein_Projekt: ['Projekt', 'Projektbezeichnung'],
   Leistungsschein_Projektbeschreibung: ['Projektbeschreibung', 'Leistungsbeschreibung', 'scope'],
   Leistungsschein_Projektbeginn_Projektende: ['Projektzeitraum', 'Zeitraum'],
@@ -47,15 +47,66 @@ function workspaceValue(type, key, values) {
 }
 
 const workspaceLabel = key => key.replaceAll('_', ' ');
+const serviceCopyReview = new Set([
+  'leistungsscheinnummer', 'leistungsscheinprojektbeginnprojektende', 'leistungsscheindatum',
+  'leistungsscheinprojektbeginn', 'leistungsscheinprojektende', 'projektbeginn', 'projektende', 'start', 'end',
+]);
+
+function serviceCopyValues(values) {
+  return {
+    ...Object.fromEntries(Object.entries(values).filter(([key]) => workspaceFieldId('service', key) !== 'leistungsscheinnummer')),
+    Leistungsschein_Nummer: '',
+  };
+}
 const reusableProjectFields = new Set(Object.keys(workspaceLegacy)
   .filter(key => !key.startsWith('Leistungsschein_')).map(contractKey));
 
+const contractDate = iso => iso.split('-').reverse().join('.');
+const contractToday = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
 function periodLabel(period) {
-  const format = iso => iso.split('-').reverse().join('.');
-  if (period?.start && period.end) return format(period.start) + ' – ' + format(period.end);
-  if (period?.start) return 'ab ' + format(period.start);
-  if (period?.end) return 'bis ' + format(period.end);
+  if (period?.start && period.end) return contractDate(period.start) + ' – ' + contractDate(period.end);
+  if (period?.start) return 'ab ' + contractDate(period.start);
+  if (period?.end) return 'bis ' + contractDate(period.end);
   return 'Zeitraum offen';
+}
+
+function contractTerms(documents, today) {
+  const projects = documents.filter(doc => doc.type === 'project');
+  if (!projects.length) return [{ state: 'missing', label: 'Kein Projekteinzelvertrag' }];
+
+  const terms = [];
+  let latestExpired;
+  let unknownPeriod = false;
+  for (const doc of projects) {
+    const { start, end } = doc.period || {};
+    const term = { filename: doc.filename, start, end };
+    if (doc.status !== 'signed') {
+      if (start || end) terms.push({ ...term, state: 'pending', label: workspaceStatuses[doc.status] + ' · ' + periodLabel(doc.period) });
+      else unknownPeriod = true;
+    } else if (end && end < today) {
+      if (!latestExpired || end > latestExpired.end) latestExpired = term;
+    } else if (start && start > today) {
+      terms.push({ ...term, state: 'upcoming', label: 'Beginnt am ' + contractDate(start) + (end ? ' · bis ' + contractDate(end) : '') });
+    } else if (start && end) {
+      terms.push({ ...term, state: 'active', label: 'Vertrag läuft bis ' + contractDate(end) });
+    } else if (end) {
+      terms.push({ ...term, state: 'active', label: 'Vertragsende ' + contractDate(end) + ' · Beginn offen' });
+    } else if (start) {
+      terms.push({ ...term, state: 'active', label: 'Seit ' + contractDate(start) + ' · Ende offen' });
+    } else {
+      unknownPeriod = true;
+    }
+  }
+
+  terms.sort((a, b) => (a.end || a.start || '9999-12-31').localeCompare(b.end || b.start || '9999-12-31'));
+  if (!terms.some(term => term.state === 'active') && latestExpired) {
+    terms.unshift({ ...latestExpired, state: 'expired', label: 'Vertrag abgelaufen am ' + contractDate(latestExpired.end) });
+  }
+  if (unknownPeriod) terms.push({ state: 'missing', label: 'Vertragszeitraum offen' });
+  return terms;
 }
 
 function formatTaskLines(input, numbered) {
@@ -209,6 +260,23 @@ function viewContractWorkspace(settings = false) {
       '<div data-results></div>');
     renderResults();
   }
+  function personContractSummary(entries, today) {
+    const types = Object.entries(workspaceTypes);
+    const availability = types.map(([type, name]) => {
+      const docs = entries.filter(doc => doc.type === type);
+      const state = ['signed', 'complete', 'sent', 'draft'].find(status => docs.some(doc => doc.status === status)) || 'missing';
+      const label = { signed: 'signiert', complete: 'vorhanden', sent: 'versandt', draft: 'Entwurf', missing: 'fehlt' }[state];
+      return { name, state, label, count: docs.length };
+    });
+    const present = availability.filter(item => item.count).length;
+    return '<div class="contract-record-summary"><div class="contract-terms" aria-label="Vertragslaufzeiten">' +
+      contractTerms(entries, today).map(term => '<span class="contract-term" data-state="' + term.state + '"' +
+        (term.filename ? ' title="' + esc(term.filename) + '"' : '') + '>' + esc(term.label) + '</span>').join('') +
+      '</div><div class="contract-coverage" aria-label="Dokumentarten">' +
+      '<span class="contract-coverage-count">' + present + '/' + types.length + ' angelegt</span>' +
+      availability.map(item => '<span class="contract-coverage-tag" data-state="' + item.state + '">' +
+        esc(item.name) + ': ' + item.label + '</span>').join('') + '</div></div>';
+  }
   function renderResults() {
     const results = content.querySelector('[data-results]');
     const query = search.trim().toLocaleLowerCase('de');
@@ -223,8 +291,12 @@ function viewContractWorkspace(settings = false) {
         (matchesPerson(record) || included(doc.filename) || included(doc.serviceNumber));
     });
     const data = section === 'services' ? services : people;
-    const counts = new Map();
-    for (const doc of documents) counts.set(doc.recordId, (counts.get(doc.recordId) || 0) + 1);
+    const documentsByRecord = new Map();
+    for (const doc of documents) {
+      if (!documentsByRecord.has(doc.recordId)) documentsByRecord.set(doc.recordId, []);
+      documentsByRecord.get(doc.recordId).push(doc);
+    }
+    const today = contractToday.format(new Date());
     results.innerHTML = '<p class="contract-result-count" role="status">' + data.length +
       (section === 'services' ? (data.length === 1 ? ' Leistungsschein' : ' Leistungsscheine') :
         ' Projektmitarbeiter gefunden') + '</p>' +
@@ -234,7 +306,7 @@ function viewContractWorkspace(settings = false) {
           '</span><div>' + button('person', record.name, record.id) +
           (record.email ? '<small>' + esc(record.email) + '</small>' : '') + '</div></div>' +
           '<span class="contract-tag" data-kind="' + esc(record.category) + '">' + employmentLabels[record.category] + '</span>' +
-          '<span class="contract-person-count">' + (counts.get(record.id) || 0) + ' Dok.</span>' +
+          personContractSummary(documentsByRecord.get(record.id) || [], today) +
           button('person', 'Öffnen', record.id) + '</article>').join('')) +
       (data.length ? '' : '<p class="contract-empty">Keine Treffer.</p>');
   }
@@ -389,17 +461,12 @@ function viewContractWorkspace(settings = false) {
         }), report);
       }, 700);
     }
-    let draftValues = { ...draft?.values };
-    if (source?.recordId === selectedRecord) {
-      draftValues = Object.fromEntries(Object.entries(source.values).filter(([key]) =>
-        workspaceFieldId('service', key) !== 'leistungsscheinnummer' && key !== 'reference'));
-      // Beim Kopieren eines Leistungsscheins wird seine Nummer nicht wiederverwendet.
-      draftValues.Leistungsschein_Nummer = '';
-    }
+    let serviceCopy = type === 'service' && source?.recordId === selectedRecord;
+    let draftValues = serviceCopy ? serviceCopyValues(source.values) : { ...draft?.values };
     function renderFields(saved, retained) {
       const presets = config.defaults;
       const personValues = details && contractRecordValues(details.details, active.variables);
-      fields.innerHTML = active.variables.map(key => {
+      fields.innerHTML = (serviceCopy ? '<p class="contract-copy-hint" id="contract-copy-hint">Bitte die grau markierten Felder für die Kopie prüfen.</p>' : '') + active.variables.map(key => {
         const property = workspacePerson[key] || contractPersonKeys[contractKey(key)];
         const preset = workspaceValue(type, key, presets);
         const companyFallback = type === 'framework' && property === 'company';
@@ -409,9 +476,12 @@ function viewContractWorkspace(settings = false) {
           ? (entered?.trim() ? entered : personValue || personValues.fullName || preset || '')
           : entered ?? (personValue || preset || '');
         const hint = companyFallback ? '<small class="contract-field-hint">Ohne Firmenname wird Vor- und Nachname des Freelancers verwendet.</small>' : '';
-        const tasks = workspaceFieldId(type, key) === 'freelanceraufgaben';
+        const field = workspaceFieldId(type, key);
+        const tasks = field === 'freelanceraufgaben';
+        const review = serviceCopy && serviceCopyReview.has(field);
         const textarea = '<textarea maxlength="5000" rows="' + (tasks || /beschreibung/i.test(key) ? 5 : 1) +
-          '" name="' + esc(key) + '"' + (tasks ? ' data-task-input' : '') + '>' + esc(value) + '</textarea>';
+          '" name="' + esc(key) + '"' + (tasks ? ' data-task-input' : '') +
+          (review ? ' data-copy-review aria-describedby="contract-copy-hint"' : '') + '>' + esc(value) + '</textarea>';
         if (!tasks) return '<label>' + workspaceLabel(key) + hint + textarea + '</label>';
         return '<div class="contract-task-editor"><label for="contract-tasks-' + esc(key) + '">' + workspaceLabel(key) +
           '</label><div class="contract-task-toolbar" aria-label="Aufgaben formatieren">' +
@@ -464,7 +534,8 @@ function viewContractWorkspace(settings = false) {
         if (!form.isConnected || reuse.value !== source.id) return;
         const copied = previous.recordId === selectedRecord ? previous.values :
           Object.fromEntries(Object.entries(previous.values).filter(([key]) => reusableProjectFields.has(workspaceFieldId(type, key))));
-        renderFields(copied, values());
+        serviceCopy = type === 'service';
+        renderFields(serviceCopy ? serviceCopyValues(copied) : copied, values());
         message.textContent = previous.recordId === selectedRecord ? 'Dokumentwerte übernommen.' : 'Projektwerte übernommen.';
       } catch (error) { message.textContent = error.message; }
     };
