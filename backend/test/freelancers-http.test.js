@@ -226,6 +226,7 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
           .filter(item => item.version === 0);
         const previewValues = Object.fromEntries(template.variables.map(key => [key, '']));
         previewValues[field] = 'ASTRAPDF2026';
+        if (type === 'framework') Object.assign(previewValues, { Freelancer_PLZ: '41464', Freelancer_Ort: 'Musterstadt' });
         const response = await post(workspace + '/templates/' + type + '/preview', { version: 0, values: previewValues }, reader);
         assert.equal(response.status, 200);
         const task = getDocument({ data: new Uint8Array(await response.arrayBuffer()), useSystemFonts: true });
@@ -236,6 +237,18 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
           const text = data.items.map(item => item.str).join(' ');
           assert.match(text, /ASTRAPDF2026/);
           assert.match(text, /info@TestConsulting\.de/i);
+          if (type === 'framework') {
+            const last = await pdf.getPage(pdf.numPages);
+            const signature = (await last.getTextContent()).items;
+            const dateLines = signature.filter(item => item.str?.includes('Ort, Datum'));
+            assert.equal(dateLines.length, 2);
+            assert.ok(Math.abs(dateLines[0].transform[5] - dateLines[1].transform[5]) < 2);
+            assert.ok(Math.abs(dateLines[0].transform[4] - dateLines[1].transform[4]) > 120);
+            assert.match(signature.map(item => item.str).join(' '), /41464 Musterstadt/);
+            const clauses = (await (await pdf.getPage(2)).getTextContent()).items.map(item => item.str).join(' ');
+            assert.match(clauses, /1\.2\s+Es ist der ausdrückliche Wunsch/);
+            assert.match(clauses, /Anlage 1\s+definierten Dienstleistungen/);
+          }
         } finally { await task.destroy(); }
       }
     }
