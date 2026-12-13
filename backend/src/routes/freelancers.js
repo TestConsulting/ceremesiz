@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const { requireAuthApi } = require('../middleware/auth');
 const { requireCsrf, requireSameOriginJson, requireSameOrigin } = require('../middleware/csrf');
 const { parseContract, contractPdf } = require('../freelancer-contracts');
-const { compile, contractTemplates, contractTypes, docxType, maxTemplateSize } = require('../contract-templates');
+const { compile, openDocx, contractTemplates, contractTypes, docxType, maxTemplateSize } = require('../contract-templates');
 const contractHistory = require('../contract-history');
 const previewPdf = require('../contract-preview');
 const fs = require('node:fs');
@@ -22,6 +22,8 @@ function documentFilename(input, extension) {
   return name + '.' + extension;
 }
 
+const pdfType = 'application/pdf';
+const documentTypes = [pdfType, docxType];
 const DAY = 86400000;
 const fields = {
   firstName: 100, lastName: 100, email: 254, phone: 50, company: 180,
@@ -58,6 +60,9 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const contracts = contractHistory(db, secret);
   const key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'freelancer-record-v1', 32));
   db.exec(`
+    CREATE TABLE IF NOT EXISTS freelancer_contract_uploads (
+      id TEXT PRIMARY KEY REFERENCES freelancer_contract_history(id)
+    );
     CREATE TABLE IF NOT EXISTS freelancer_employment (
       record_id TEXT PRIMARY KEY, category TEXT NOT NULL
     );
@@ -124,8 +129,10 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     url.hash = token;
     res.status(201).json({ link: url.href, expires });
   });
+  const employment = db.prepare('SELECT category FROM freelancer_employment WHERE record_id=?');
   router.get('/records', (req, res) => {
-    res.json(db.prepare('SELECT id, name, email, received, reviewed FROM freelancer_records ORDER BY received DESC').all());
+    res.json(db.prepare(`SELECT r.id, r.name, r.email, r.received, r.reviewed, COALESCE(e.category, 'freelancer') AS category
+      FROM freelancer_records r LEFT JOIN freelancer_employment e ON e.record_id=r.id ORDER BY r.received DESC`).all());
   });
   const countPending = db.prepare('SELECT COUNT(*) AS pending FROM freelancer_records WHERE reviewed IS NULL');
   router.get('/inbox-count', (req, res) => res.json(countPending.get()));
@@ -133,7 +140,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const row = findRecord.get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });
     const { payload, ...entry } = row;
-    res.json({ ...entry, details: decryptRecord(row) });
+    res.json({ ...entry, category: employment.get(row.id)?.category || 'freelancer', details: decryptRecord(row) });
   });
   router.post('/records/:id/contracts/:type', sameOrigin, requireCsrf, async (req, res, next) => {
     const { id, type } = req.params;
@@ -174,17 +181,20 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const workflow = db.prepare(`INSERT INTO freelancer_contract_workflow VALUES (?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET status=excluded.status, done=excluded.done`);
   const selectWorkflow = db.prepare('SELECT status, done FROM freelancer_contract_workflow WHERE id=?');
+  const uploaded = db.prepare('SELECT id FROM freelancer_contract_uploads WHERE id=?');
+  const recordUpload = db.prepare('INSERT INTO freelancer_contract_uploads VALUES (?)');
   const templateOptions = type => {
     if (!contractTypes.includes(type)) return [];
     const custom = templates.find.get(type);
     return [...(custom ? [custom] : []), defaultTemplates[type]];
   };
   router.get('/workspace', (req, res) => {
-    const records = db.prepare(`SELECT r.id, r.name, COALESCE(e.category, 'freelancer') AS category
+    const records = db.prepare(`SELECT r.id, r.name, r.email, COALESCE(e.category, 'freelancer') AS category
       FROM freelancer_records r LEFT JOIN freelancer_employment e ON e.record_id=r.id ORDER BY r.name COLLATE NOCASE`).all();
     const documents = db.prepare(`SELECT h.id, h.type, h.record_id AS recordId, h.created, h.filename,
-      COALESCE(w.status, 'complete') AS status, COALESCE(w.done, 0) AS done
+      COALESCE(w.status, 'complete') AS status, COALESCE(w.done, 0) AS done, u.id IS NOT NULL AS uploaded
       FROM freelancer_contract_history h LEFT JOIN freelancer_contract_workflow w ON w.id=h.id
+      LEFT JOIN freelancer_contract_uploads u ON u.id=h.id
       ORDER BY h.created DESC, h.rowid DESC`).all();
     res.json({ records, documents });
   });
@@ -226,7 +236,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const row = contracts.get(req.params.id);
     if (!row) return res.sendStatus(404);
     const { status, done } = req.body;
-    if (!statuses.includes(status) || typeof done !== 'boolean') return res.sendStatus(400);
+    if (!statuses.includes(status) || typeof done !== 'boolean' || (status === 'draft' && uploaded.get(row.id))) return res.sendStatus(400);
     workflow.run(row.id, status, Number(done));
     res.json({ status, done });
   });
@@ -267,6 +277,37 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     doc.render(input.values);
     return doc.toBuffer();
   }
+  router.post('/workspace/records/:id/:type/upload',
+    requireSameOrigin(allowedOrigins, documentTypes, 'Bitte eine PDF- oder DOCX-Datei senden.'), requireCsrf,
+    express.raw({ type: documentTypes, limit: maxTemplateSize, inflate: false }), async (req, res) => {
+      const { id, type } = req.params;
+      const extension = req.is(pdfType) ? 'pdf' : 'docx';
+      const filename = documentFilename(req.query.name, extension);
+      if (!contractTypes.includes(type) || !findRecord.get(id)) return res.sendStatus(404);
+      if (!filename || !Buffer.isBuffer(req.body) || !req.body.length ||
+          !req.query.name.toLowerCase().endsWith('.' + extension)) {
+        return res.status(400).json({ error: 'Dateiname oder Dateityp ist ungültig.' });
+      }
+      try {
+        if (extension === 'pdf') {
+          if (req.body.subarray(0, 5).toString('ascii') !== '%PDF-') throw Error('PDF-Kopf fehlt.');
+          const { PDFDocument } = await import('../../vendor/pdf-lib.mjs');
+          const pdf = await PDFDocument.load(req.body, { updateMetadata: false });
+          if (!pdf.getPageCount()) throw Error('PDF enthält keine Seiten.');
+        } else {
+          openDocx(req.body);
+        }
+      } catch {
+        return res.status(422).json({ error: 'Die Datei konnte nicht gelesen werden. Bitte eine gültige PDF- oder DOCX-Datei auswählen.' });
+      }
+      const saved = db.transaction(() => {
+        const document = contracts.archive(type, id, {}, extension, req.body, '', undefined, undefined, filename);
+        recordUpload.run(document.id);
+        workflow.run(document.id, 'complete', 0);
+        return document;
+      })();
+      res.status(201).json(saved);
+    });
   router.post('/workspace/records/:id/:type', sameOrigin, requireCsrf, (req, res) => {
     const { id, type } = req.params;
     if (!findRecord.get(id)) return res.sendStatus(404);
@@ -274,7 +315,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     if (!['draft', 'complete'].includes(status)) return res.sendStatus(400);
     const existing = documentId && contracts.get(documentId);
     if (documentId && (!existing || existing.record_id !== id || existing.type !== type ||
-        selectWorkflow.get(existing.id)?.status !== 'draft')) {
+        selectWorkflow.get(existing.id)?.status !== 'draft' || uploaded.get(existing.id))) {
       return res.status(409).json({ error: 'Dieser Entwurf kann nicht mehr bearbeitet werden.' });
     }
     const filename = req.body.filename === undefined ? undefined : documentFilename(req.body.filename, 'docx');

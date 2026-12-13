@@ -1,17 +1,34 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><style>
 .contract-workspace .contract-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
 .contract-workspace .contract-actions label{display:grid;gap:.25rem}
-.contract-workspace select,.contract-workspace textarea{font:inherit;color:inherit;background:var(--card,#fff);border:1px solid var(--line,#d6dfd9);border-radius:.45rem;padding:.45rem}
-.contract-workspace .contract-metrics{display:flex;gap:1rem;margin:1rem 0;flex-wrap:wrap}
-.contract-workspace .contract-metrics span,.contract-doc,.contract-workspace .contract-lane{border:1px solid var(--line,#d6dfd9);border-radius:.7rem;padding:.8rem}
-.contract-workspace .contract-metrics strong{font-size:1.35rem;margin-right:.25rem}
+.contract-workspace select,.contract-workspace textarea,.contract-workspace input:not([type=file]){font:inherit;color:inherit;background:var(--card,#fff);border:1px solid var(--line,#d6dfd9);border-radius:.45rem;padding:.45rem}
+.contract-workspace{--contract-accent:#075e40;--contract-soft:#edf6f1}
+.contract-workspace .contract-toolbar{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
+.contract-workspace .contract-tabs{display:flex;gap:.3rem;flex-wrap:wrap}
+.contract-workspace .contract-tabs button[aria-pressed=true]{background:var(--contract-accent);color:#fff;border-color:var(--contract-accent)}
+.contract-workspace .contract-filter{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap;padding:.8rem;background:var(--contract-soft);border-radius:.7rem}
+.contract-workspace .contract-filter label{display:grid;gap:.35rem;font-size:.86rem;font-weight:600;min-width:9rem}
+.contract-workspace .contract-filter label:first-child{flex:1;min-width:min(100%,14rem)}
+.contract-workspace .contract-result-count{color:#4a5b53;margin:1rem 0 .45rem;font-size:.85rem}
+.contract-workspace .contract-person-row{display:flex;gap:1rem;align-items:center;padding:.65rem .35rem;border-bottom:1px solid var(--line,#d6dfd9);flex-wrap:wrap}
+.contract-workspace .contract-person-info{display:flex;gap:.65rem;align-items:center;min-width:0;flex:1}
+.contract-workspace .contract-person-info .btn{background:transparent;border:0;padding:0;color:var(--contract-accent);font-weight:700;text-align:left;overflow-wrap:anywhere}
+.contract-workspace .contract-person-info small{display:block;color:#4a5b53;overflow-wrap:anywhere}
+.contract-workspace .contract-initials{display:grid;place-items:center;flex:none;width:2.25rem;height:2.25rem;border-radius:50%;background:var(--contract-soft);color:var(--contract-accent);font-weight:700}
+.contract-workspace .contract-tag,.contract-workspace .contract-lane-count{border-radius:1rem;padding:.2rem .55rem;font-size:.78rem;background:#edf0f3;color:#344a58;white-space:nowrap}
+.contract-workspace .contract-tag[data-kind=freelancer]{background:var(--contract-soft);color:var(--contract-accent)}
+.contract-workspace .contract-person-count,.contract-workspace .contract-empty,.contract-workspace .contract-field-hint{font-size:.85rem;color:#4a5b53}
+.contract-workspace .contract-field-hint{font-weight:400}
+.contract-workspace .contract-person-count{white-space:nowrap}
+.contract-workspace .contract-service-row{display:flex;gap:.75rem;align-items:flex-start;flex-wrap:wrap;margin-top:.7rem}
+.contract-doc,.contract-workspace .contract-lane{border:1px solid var(--line,#d6dfd9);border-radius:.7rem;padding:.85rem}
+.contract-doc{min-width:0;overflow-wrap:anywhere}
 .contract-workspace .contract-lane{margin:1rem 0}
-.contract-workspace .contract-lane header{display:flex;align-items:center;justify-content:space-between;gap:.7rem}
+.contract-workspace .contract-lane header{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
 .contract-workspace h2{margin:.25rem 0;font-size:1.05rem}
 .contract-workspace .contract-cards{display:flex;gap:.65rem;flex-wrap:wrap;margin-top:.7rem}
 .contract-workspace .contract-doc small{margin-left:.35rem}
 .contract-workspace .contract-doc .contract-actions{margin-top:.55rem}
-.contract-workspace .contract-record{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line,#d6dfd9);padding:.6rem 0}
 .contract-workspace .contract-done[aria-pressed=true]{background:#087542;color:white;border-color:#087542}
 .contract-workspace .contract-editor>section{position:sticky;top:.75rem;align-self:start}
 .contract-workspace .contract-editor{display:grid;grid-template-columns:minmax(0,3fr) minmax(15rem,2fr);gap:1rem;margin-top:1rem}

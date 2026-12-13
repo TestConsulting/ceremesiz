@@ -1,4 +1,4 @@
-/* global BOOT, esc, head, contractKey, contractPersonKeys, contractRecordValues */
+/* global BOOT, esc, head, contractKey, contractPersonKeys, contractRecordValues, contractRecord */
 'use strict';
 
 const workspaceTypes = { framework: 'Rahmenvertrag', project: 'Projekteinzelvertrag', service: 'Leistungsschein' };
@@ -47,11 +47,17 @@ const workspaceLabel = key => key.replaceAll('_', ' ');
 const workspaceOptions = (options, selected) => Object.entries(options).map(([id, name]) =>
   '<option value="' + esc(id) + '"' + (id === selected ? ' selected' : '') + '>' + esc(name) + '</option>').join('');
 
-async function workspaceRequest(path, { method = 'GET', body, pdf = false } = {}) {
+const employmentLabels = { freelancer: 'Freelancer', employee: 'Angestellt' };
+const contractFileTypes = {
+  pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
+
+async function workspaceRequest(path, { method = 'GET', body, file, pdf = false } = {}) {
   const response = await fetch('/api/freelancers' + path, {
     method,
-    headers: method === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': BOOT.csrfToken },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: method === 'GET' ? {} : { 'Content-Type': file ? contractFileTypes[file.name.split('.').pop().toLowerCase()] : 'application/json',
+      'X-CSRF-Token': BOOT.csrfToken },
+    body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
@@ -68,7 +74,7 @@ function viewContractWorkspace(settings = false) {
   const shell = main.querySelector('.contract-workspace');
   const message = shell.querySelector('[role=status]');
   const content = shell.querySelector('[data-workspace]');
-  let records = [], documents = [], recordId = '', section = 'records', filter = '', generation = 0;
+  let records = [], documents = [], recordId = '', section = 'records', filter = '', search = '', statusFilter = '', generation = 0;
   let frameUrl, frameOwner, observer;
   const clearPreview = () => {
     if (frameUrl) URL.revokeObjectURL(frameUrl);
@@ -90,10 +96,10 @@ function viewContractWorkspace(settings = false) {
   };
   const button = (action, label, value = '') => '<button type="button" class="btn" data-action="' +
     action + '" data-value="' + esc(value) + '">' + esc(label) + '</button>';
-  const docCard = doc => '<article class="contract-doc"><strong>' + esc(doc.filename) + '</strong> <small>' +
+  const docCard = doc => '<article class="contract-doc"><strong>' + esc(doc.filename) + '</strong> <small>' + (doc.uploaded ? 'Hochgeladen · ' : '') +
     esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small><div class="contract-actions">' +
     button('open', 'Ansehen', doc.id) + button('rename', 'Umbenennen', doc.id) + (doc.status === 'draft' ? button('edit', 'Entwurf bearbeiten', doc.id) : '') +
-    '<select aria-label="Dokumentstatus" data-status="' + esc(doc.id) + '">' + workspaceOptions(workspaceStatuses, doc.status) +
+    '<select aria-label="Dokumentstatus" data-status="' + esc(doc.id) + '">' + workspaceOptions(doc.uploaded ? { complete: 'Erledigt', sent: 'Zur Signatur versandt', signed: 'Signiert' } : workspaceStatuses, doc.status) +
     '</select><button type="button" class="btn contract-done" aria-label="Arbeiten abgeschlossen" aria-pressed="' +
     Boolean(doc.done) + '" data-action="done" data-value="' + esc(doc.id) + '">✓</button></div></article>';
 
@@ -102,20 +108,48 @@ function viewContractWorkspace(settings = false) {
   }
   function dashboard() {
     recordId = '';
-    const filtered = records.filter(record => !filter || record.category === filter);
-    const visibleIds = new Set(filtered.map(record => record.id));
-    const services = documents.filter(doc => doc.type === 'service' && visibleIds.has(doc.recordId));
-    const names = Object.fromEntries(filtered.map(record => [record.id, record.name]));
-    scene('<div class="contract-actions">' + button('records', 'Projektmitarbeiter') +
-      button('services', 'Alle Leistungsscheine') + button('add-person', '+ Projektmitarbeiter') +
-      '<label>Beschäftigungsart <select data-filter>' + workspaceOptions({
-        '': 'Alle', freelancer: 'Freelancer', employee: 'Angestellte',
-      }, filter) + '</select></label></div><div class="contract-metrics"><span><strong>' +
-      filtered.length + '</strong> Projektmitarbeiter</span><span><strong>' + services.length +
-      '</strong> Leistungsscheine</span></div>' + (section === 'services'
-        ? services.map(doc => '<div class="contract-record">' + button('person', names[doc.recordId], doc.recordId) + docCard(doc) + '</div>').join('') || '<p>Keine Leistungsscheine vorhanden.</p>'
-        : filtered.map(record => '<div class="contract-record">' + button('person', record.name, record.id) + '<span>' +
-          (record.category === 'employee' ? 'Angestellt' : 'Freelancer') + '</span></div>').join('') || '<p>Keine Projektmitarbeiter vorhanden.</p>'));
+    const inServices = section === 'services';
+    scene('<header class="contract-toolbar"><div class="contract-tabs" aria-label="Ansicht">' +
+      '<button class="btn" type="button" data-action="records" aria-pressed="' + !inServices + '">Projektmitarbeiter</button>' +
+      '<button class="btn" type="button" data-action="services" aria-pressed="' + inServices + '">Leistungsscheine</button>' +
+      '</div>' + button('add-person', '+ Projektmitarbeiter') + '</header>' +
+      '<div class="contract-filter"><label>Suche <input type="search" data-search placeholder="' +
+      (inServices ? 'Name, E-Mail oder Dateiname' : 'Name oder E-Mail') + '" value="' + esc(search) + '"></label>' +
+      '<label>Beschäftigungsart <select data-filter>' + workspaceOptions({ '': 'Alle', ...employmentLabels }, filter) +
+      '</select></label>' + (inServices ? '<label>Dokumentstatus <select data-status-filter>' +
+        workspaceOptions({ '': 'Alle', ...workspaceStatuses }, statusFilter) + '</select></label>' : '') + '</div>' +
+      '<div data-results></div>');
+    renderResults();
+  }
+  function renderResults() {
+    const results = content.querySelector('[data-results]');
+    const query = search.trim().toLocaleLowerCase('de');
+    const included = value => String(value ?? '').toLocaleLowerCase('de').includes(query);
+    const candidates = records.filter(record => !filter || record.category === filter);
+    const byId = new Map(candidates.map(record => [record.id, record]));
+    const matchesPerson = record => included(record.name) || included(record.email);
+    const people = candidates.filter(matchesPerson);
+    const services = documents.filter(doc => {
+      const record = byId.get(doc.recordId);
+      return record && doc.type === 'service' && (!statusFilter || doc.status === statusFilter) &&
+        (matchesPerson(record) || included(doc.filename));
+    });
+    const data = section === 'services' ? services : people;
+    const counts = new Map();
+    for (const doc of documents) counts.set(doc.recordId, (counts.get(doc.recordId) || 0) + 1);
+    results.innerHTML = '<p class="contract-result-count" role="status">' + data.length +
+      (section === 'services' ? (data.length === 1 ? ' Leistungsschein' : ' Leistungsscheine') :
+        ' Projektmitarbeiter gefunden') + '</p>' +
+      (section === 'services' ? services.map(doc => '<div class="contract-service-row">' +
+        button('person', byId.get(doc.recordId).name, doc.recordId) + docCard(doc) + '</div>').join('') :
+        people.map(record => '<article class="contract-person-row"><div class="contract-person-info">' +
+          '<span class="contract-initials" aria-hidden="true">' + esc(record.name.split(/\s+/).slice(0, 2).map(part => part[0] || '').join('')) +
+          '</span><div>' + button('person', record.name, record.id) +
+          (record.email ? '<small>' + esc(record.email) + '</small>' : '') + '</div></div>' +
+          '<span class="contract-tag" data-kind="' + esc(record.category) + '">' + employmentLabels[record.category] + '</span>' +
+          '<span class="contract-person-count">' + (counts.get(record.id) || 0) + ' Dok.</span>' +
+          button('person', 'Öffnen', record.id) + '</article>').join('')) +
+      (data.length ? '' : '<p class="contract-empty">Keine Treffer.</p>');
   }
   function addPerson() {
     scene(button('back', 'Übersicht') + '<form data-new-person><h2>Projektmitarbeiter anlegen</h2>' +
@@ -146,11 +180,14 @@ function viewContractWorkspace(settings = false) {
     scene('<div class="contract-actions">' + button('back', 'Übersicht') +
       '<label>Projektmitarbeiter <select data-person>' + workspaceOptions(Object.fromEntries(records.map(record =>
         [record.id, record.name])), id) + '</select></label><label>Beschäftigungsart <select data-category>' +
-      workspaceOptions({ freelancer: 'Freelancer', employee: 'Angestellt' }, selected.category) + '</select></label></div>' +
+      workspaceOptions(employmentLabels, selected.category) + '</select></label>' +
+      '<span class="contract-tag" data-current-category data-kind="' + esc(selected.category) + '">' + employmentLabels[selected.category] + '</span></div>' +
       Object.entries(workspaceTypes).map(([type, label]) => {
         const cards = documents.filter(doc => doc.type === type && doc.recordId === id);
-        return '<section class="contract-lane"><header><h2>' + label + '</h2>' + button('new', '+ ' + label, type) +
-          '</header><div class="contract-cards">' + (cards.map(docCard).join('') || '<p>Keine Dokumente vorhanden.</p>') + '</div></section>';
+        return '<section class="contract-lane"><header><h2>' + label + ' <span class="contract-lane-count">' + cards.length + '</span></h2>' +
+          '<div class="contract-actions">' + button('upload-document', 'Datei hochladen', type) + button('new', '+ Erstellen', type) +
+          '<input hidden type="file" accept=".pdf,.docx" data-document-file="' + type + '"></div></header>' +
+          '<div class="contract-cards">' + (cards.map(docCard).join('') || '<p class="contract-empty">Keine Dokumente vorhanden.</p>') + '</div></section>';
       }).join(''));
   }
   function settingsHome() {
@@ -197,7 +234,7 @@ function viewContractWorkspace(settings = false) {
       templates.map(item => '<option value="' + item.version + '"' + (item === active ? ' selected' : '') + '>' + esc(item.name) + '</option>').join('') +
       '</select></label>' + (draft ? button('current-layout', 'Aktuelles Layout übernehmen') : '') +
       (!settings && !draftId ? '<label>Aus vorhandenem Dokument <select data-reuse>' + workspaceOptions({
-        "": "Auswählen", ...Object.fromEntries(documents.filter(doc => doc.recordId === selectedRecord && doc.type === type)
+        "": "Auswählen", ...Object.fromEntries(documents.filter(doc => doc.recordId === selectedRecord && doc.type === type && !doc.uploaded)
           .map(doc => [doc.id, new Date(doc.created).toLocaleString('de-DE') + ' · ' + workspaceStatuses[doc.status]])),
       }, '') + '</select></label>' : '') +
       (settings ? '<label>Word-Vorlage hochladen <input type="file" accept=".docx" data-upload></label>' : '') +
@@ -232,9 +269,14 @@ function viewContractWorkspace(settings = false) {
       fields.innerHTML = active.variables.map(key => {
         const property = workspacePerson[key] || contractPersonKeys[contractKey(key)];
         const preset = workspaceValue(type, key, presets);
-        const value = workspaceValue(type, key, saved) ?? workspaceValue(type, key, retained) ??
-          ((property && personValues?.[property]) || preset || '');
-        return '<label>' + workspaceLabel(key) + '<textarea maxlength="5000" rows="' +
+        const companyFallback = type === 'framework' && property === 'company';
+        const entered = workspaceValue(type, key, saved) ?? workspaceValue(type, key, retained);
+        const personValue = property && personValues?.[property];
+        const value = companyFallback && personValues
+          ? (entered?.trim() ? entered : personValue || personValues.fullName || preset || '')
+          : entered ?? (personValue || preset || '');
+        const hint = companyFallback ? '<small class="contract-field-hint">Ohne Firmenname wird Vor- und Nachname des Freelancers verwendet.</small>' : '';
+        return '<label>' + workspaceLabel(key) + hint + '<textarea maxlength="5000" rows="' +
           (/beschreibung|aufgaben/i.test(key) ? 4 : 1) + '" name="' + key + '">' + esc(value) + '</textarea></label>';
       }).join('');
       queuePreview();
@@ -319,6 +361,7 @@ function viewContractWorkspace(settings = false) {
       if (action === 'records' || action === 'services') { section = action; dashboard(); }
       if (action === 'person') person(value);
       if (action === 'add-person') addPerson();
+      if (action === 'upload-document') content.querySelector('[data-document-file="' + value + '"]').click();
       if (action === 'new' || action === 'configure') await editor(value);
       if (action === 'open') await openDocument(value);
       if (action === 'rename' && doc) {
@@ -333,16 +376,49 @@ function viewContractWorkspace(settings = false) {
       if (action === 'done' && doc) await update(doc, doc.status, !doc.done);
     } catch (error) { message.textContent = error.message; }
   };
+  content.addEventListener('input', event => {
+    if (!event.target.matches('[data-search]')) return;
+    search = event.target.value;
+    renderResults();
+  });
   content.addEventListener('change', async event => {
     const target = event.target;
     try {
-      if (target.matches('[data-filter]')) { filter = target.value; dashboard(); }
+      if (target.matches('[data-filter]')) { filter = target.value; renderResults(); }
+      if (target.matches('[data-status-filter]')) { statusFilter = target.value; renderResults(); }
+      if (target.matches('[data-document-file]') && target.files[0]) {
+        const file = target.files[0];
+        const id = recordId;
+        if (!/\.(pdf|docx)$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
+          target.value = '';
+          throw Error('Bitte PDF oder DOCX mit maximal 5 MB auswählen.');
+        }
+        const trigger = target.parentElement.querySelector('[data-action="upload-document"]');
+        trigger.disabled = true;
+        message.textContent = 'Datei wird hochgeladen …';
+        try {
+          await workspaceRequest('/workspace/records/' + id + '/' + target.dataset.documentFile + '/upload?name=' + encodeURIComponent(file.name), {
+            method: 'POST', file,
+          });
+          await load();
+          if (target.isConnected) { person(id); message.textContent = 'Datei abgelegt.'; }
+        } finally { trigger.disabled = false; target.value = ''; }
+      }
       if (target.matches('[data-person]')) person(target.value);
       if (target.matches('[data-category]')) {
         const record = records.find(item => item.id === recordId);
-        Object.assign(record, await workspaceRequest('/workspace/records/' + record.id, {
-          method: 'PUT', body: { category: target.value },
-        }));
+        target.disabled = true;
+        try {
+          Object.assign(record, await workspaceRequest('/workspace/records/' + record.id, {
+            method: 'PUT', body: { category: target.value },
+          }));
+          if (target.isConnected) {
+            const badge = content.querySelector('[data-current-category]');
+            badge.dataset.kind = record.category;
+            badge.textContent = employmentLabels[record.category];
+            message.textContent = 'Beschäftigungsart gespeichert.';
+          }
+        } finally { target.value = record.category; target.disabled = false; }
       }
       if (target.matches('[data-status]')) {
         const doc = documents.find(item => item.id === target.dataset.status);
@@ -351,5 +427,9 @@ function viewContractWorkspace(settings = false) {
     } catch (error) { message.textContent = error.message; }
   });
   if (settings) settingsHome();
-  else void load().then(() => { if (shell.isConnected) dashboard(); }).catch(error => { message.textContent = error.message; });
+  else {
+    const requestedRecord = contractRecord;
+    contractRecord = '';
+    void load().then(() => { if (shell.isConnected) person(requestedRecord); }).catch(error => { message.textContent = error.message; });
+  }
 }

@@ -28,7 +28,7 @@ function checkZip(bytes) {
   if (cursor !== end) throw Error('Ungültiges DOCX-Archiv.');
 }
 
-function compile(bytes) {
+function openDocx(bytes) {
   checkZip(bytes);
   const zip = new PizZip(bytes);
   if (!zip.file('word/document.xml') ||
@@ -44,6 +44,11 @@ function compile(bytes) {
       }
     }
   }
+  return zip;
+}
+
+function compile(bytes) {
+  const zip = openDocx(bytes);
   const inspector = inspectModule();
   const doc = new Docxtemplater(zip, {
     delimiters: { start: '{{', end: '}}' }, linebreaks: true, errorLogging: false, modules: [inspector],
@@ -84,4 +89,4 @@ function contractTemplates(db) {
   return { find, metadata, replace };
 }
 
-module.exports = { compile, contractTemplates, contractTypes, docxType, maxTemplateSize, validKey };
+module.exports = { compile, openDocx, contractTemplates, contractTypes, docxType, maxTemplateSize, validKey };

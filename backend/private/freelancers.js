@@ -1,4 +1,4 @@
-/* global BOOT, curRoute, esc, go, head */
+/* global BOOT, curRoute, esc, go, head, workspaceRequest, workspaceOptions, employmentLabels */
 'use strict';
 
 async function freelancerApi(path, write = false) {
@@ -47,7 +47,7 @@ async function viewFreelancers(inbox) {
   const main = document.querySelector('#main');
   main.innerHTML = head('tc', 'Freelancer', inbox ? 'Inbox' : 'Mitarbeiterakten')
     + '<section class="panel freelancer-panel"><div class="panel-h"><h2>'
-    + (inbox ? 'Eingegangene Fragebögen' : 'Freelancer-Akten') + '</h2><div class="actions">'
+    + (inbox ? 'Eingegangene Fragebögen' : 'Mitarbeiterakten') + '</h2><div class="actions">'
     + '<button type="button" class="btn" data-reload>Aktualisieren</button>'
     + '<button type="button" class="btn primary" data-invite>Fragebogen-Link erstellen</button></div></div>'
     + '<p class="freelancer-status" data-status role="status"></p><div data-invite-result></div>'
@@ -85,12 +85,12 @@ async function viewFreelancers(inbox) {
       selected = null;
       detail.replaceChildren();
     }
-    list.innerHTML = records.length ? '<ul class="freelancer-list" aria-label="Freelancer">' + records.map(record =>
+    list.innerHTML = records.length ? '<ul class="freelancer-list" aria-label="Mitarbeiterakten">' + records.map(record =>
       '<li><button type="button" class="freelancer-row" data-record="' + esc(record.id) + '" aria-pressed="'
       + (selected === record.id) + '"><span><strong>' + esc(record.name) + '</strong><small>' + esc(record.email)
-      + '</small></span><time datetime="' + new Date(record.received).toISOString() + '">'
+      + '</small><small>' + esc(employmentLabels[record.category]) + '</small></span><time datetime="' + new Date(record.received).toISOString() + '">'
       + esc(new Date(record.received).toLocaleString('de-DE')) + '</time><span aria-hidden="true">›</span></button></li>').join('') + '</ul>'
-      : '<p class="freelancer-empty">' + (inbox ? 'Keine neuen Fragebögen.' : 'Noch keine Freelancer-Akten.') + '</p>';
+      : '<p class="freelancer-empty">' + (inbox ? 'Keine neuen Fragebögen.' : 'Noch keine Mitarbeiterakten.') + '</p>';
     for (const button of list.querySelectorAll('[data-record]')) {
       button.onclick = () => open(button.dataset.record).catch(error => { status.textContent = error.message; });
     }
@@ -112,14 +112,29 @@ async function viewFreelancers(inbox) {
       ['Anschrift', [d.street, d.postcode + ' ' + d.city, d.country].join(', ')],
       ['Kontoinhaber', d.accountHolder], ['IBAN', d.iban], ['Geschäftliche Steuer-Nr. oder USt-IdNr.', d.taxNumber],
     ];
-    detail.innerHTML = '<hr><h2>' + esc(record.name) + '</h2><dl>'
+    detail.innerHTML = '<hr><h2>' + esc(record.name) + '</h2>' +
+      '<label class="field">Beschäftigungsart <select data-record-category>' + workspaceOptions(employmentLabels, record.category) + '</select></label><dl>'
       + entries.filter(([, value]) => value).map(([label, value]) => '<dt><strong>' + label
         + '</strong></dt><dd style="margin:0 0 8px;overflow-wrap:anywhere">' + esc(value) + '</dd>').join('')
-      + '</dl><div class="actions"><button type="button" class="btn" data-contract>Vertragswesen öffnen</button>'
+      + '</dl><div class="actions"><button type="button" class="btn" data-contract>Vertragsverwaltung öffnen</button>'
       + (inbox && !record.reviewed ? '<button type="button" class="btn" data-review>Als geprüft markieren</button>' : '') + '</div>';
     detail.querySelector('[data-contract]').onclick = () => {
       contractRecord = id;
       go('freelancer-vertraege');
+    };
+    const category = detail.querySelector('[data-record-category]');
+    category.onchange = async () => {
+      category.disabled = true;
+      status.textContent = '';
+      try {
+        Object.assign(record, await workspaceRequest('/workspace/records/' + id, {
+          method: 'PUT', body: { category: category.value },
+        }));
+        await load();
+        status.textContent = 'Beschäftigungsart gespeichert.';
+      } catch (error) {
+        status.textContent = error.message;
+      } finally { category.value = record.category; category.disabled = false; }
     };
     const review = detail.querySelector('[data-review]');
     if (review) review.onclick = async () => {

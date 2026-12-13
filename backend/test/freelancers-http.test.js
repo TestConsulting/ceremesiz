@@ -148,6 +148,34 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const employee = await (await post(workspace + '/records', { category: 'employee', firstName: 'Test', lastName: 'Person' }, reader)).json();
     assert.equal((await listWorkspace()).records.find(item => item.id === employee.id).category, 'employee');
     assert.equal((await updateWorkspace('/records/' + employee.id, { category: 'freelancer' })).status, 200);
+    const employeeFile = await (await fetch(origin + api + '/records/' + employee.id, { headers: reader })).json();
+    assert.equal(employeeFile.category, 'freelancer');
+    const pdf = await (await import('../vendor/pdf-lib.mjs')).PDFDocument.create();
+    pdf.addPage();
+    const pdfBytes = Buffer.from(await pdf.save());
+    const uploadDocument = (type, name, mime, bytes, session = reader) => fetch(origin + workspace + '/records/' +
+      employee.id + '/' + type + '/upload?' + new URLSearchParams({ name }), {
+        method: 'POST', headers: { ...session, origin, 'Content-Type': mime }, body: bytes,
+      });
+    assert.equal((await uploadDocument('framework', 'Archiv.pdf', 'application/pdf', pdfBytes, { cookie: reader.cookie })).status, 403);
+    assert.equal((await uploadDocument('framework', 'Archiv.pdf', 'application/pdf', Buffer.from('not a PDF'))).status, 422);
+    for (const [type, name, mime, bytes] of [
+      ['framework', 'Archiv-Rahmenvertrag.pdf', 'application/pdf', pdfBytes],
+      ['project', 'Archiv-Projektvertrag.docx', docxType, word('Bestehender Projektvertrag')],
+      ['service', 'Archiv-Leistungsschein.pdf', 'application/pdf', pdfBytes],
+    ]) {
+      const uploadResponse = await uploadDocument(type, name, mime, bytes);
+      assert.equal(uploadResponse.status, 201);
+      const { id } = await uploadResponse.json();
+      const entry = (await listWorkspace()).documents.find(doc => doc.id === id);
+      assert.equal(entry.filename, name);
+      assert.equal(entry.type, type);
+      assert.equal(entry.recordId, employee.id);
+      assert.equal(entry.uploaded, 1);
+      const downloaded = await fetch(historyUrl + '/' + id + '/download', { headers: reader });
+      assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), Buffer.from(bytes));
+      assert.equal((await updateWorkspace('/documents/' + id, { status: 'draft', done: false })).status, 400);
+    }
     const bundled = (await (await fetch(origin + workspace + '/templates/service', { headers: reader })).json())[0];
     assert.ok(bundled.variables.includes('Leistungsschein_Nummer'));
     assert.ok(bundled.variables.includes('Freelancer_Vorname'));
