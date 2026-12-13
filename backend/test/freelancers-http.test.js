@@ -148,6 +148,19 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const employee = await (await post(workspace + '/records', { category: 'employee', firstName: 'Test', lastName: 'Person' }, reader)).json();
     assert.equal((await listWorkspace()).records.find(item => item.id === employee.id).category, 'employee');
     assert.equal((await updateWorkspace('/records/' + employee.id, { category: 'freelancer' })).status, 200);
+    const removeRecord = (id, session = reader) => fetch(origin + api + '/records/' + id, {
+      method: 'DELETE', headers: { ...headers, ...session }, body: '{}',
+    });
+    const spare = await (await post(workspace + '/records', {
+      category: 'employee', firstName: 'Duplicate', lastName: 'Test',
+    }, reader)).json();
+    assert.equal((await removeRecord(spare.id, { cookie: reader.cookie })).status, 403);
+    assert.equal((await removeRecord(spare.id)).status, 200);
+    assert.equal((await removeRecord(spare.id)).status, 404);
+    assert.equal((await listWorkspace()).records.some(item => item.id === spare.id), false);
+    assert.equal(db.prepare('SELECT category FROM freelancer_employment WHERE record_id=?').get(spare.id), undefined);
+    assert.equal((await removeRecord(file.id)).status, 409);
+    assert.equal((await fetch(latest + '/download', { headers: reader })).status, 200);
     const employeeFile = await (await fetch(origin + api + '/records/' + employee.id, { headers: reader })).json();
     assert.equal(employeeFile.category, 'freelancer');
     const pdf = await (await import('../vendor/pdf-lib.mjs')).PDFDocument.create();

@@ -146,6 +146,24 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const { payload, ...entry } = row;
     res.json({ ...entry, category: employment.get(row.id)?.category || 'freelancer', details: decryptRecord(row) });
   });
+  const recordHasDocuments = db.prepare('SELECT 1 FROM freelancer_contract_history WHERE record_id=? LIMIT 1');
+  const deleteEmployment = db.prepare('DELETE FROM freelancer_employment WHERE record_id=?');
+  const deleteRecord = db.prepare('DELETE FROM freelancer_records WHERE id=?');
+  const removeRecord = db.transaction(id => {
+    if (!findRecord.get(id)) return 404;
+    if (recordHasDocuments.get(id)) return 409;
+    deleteEmployment.run(id);
+    deleteRecord.run(id);
+    return 200;
+  });
+  router.delete('/records/:id', sameOrigin, requireCsrf, (req, res) => {
+    const result = removeRecord(req.params.id);
+    if (result === 404) return res.status(404).json({ error: 'Akte nicht gefunden.' });
+    if (result === 409) return res.status(409).json({
+      error: 'Die Akte enthält Vertragsdokumente und kann deshalb nicht gelöscht werden.',
+    });
+    res.json({ ok: true });
+  });
   router.post('/records/:id/contracts/:type', sameOrigin, requireCsrf, async (req, res, next) => {
     const { id, type } = req.params;
     const values = parseContract(type, req.body);
@@ -154,6 +172,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });
     try {
       const pdf = await contractPdf(type, values, decryptRecord(row));
+      if (!findRecord.get(id)) return res.status(404).json({ error: 'Akte nicht gefunden.' });
       const saved = contracts.archive(type, id, values, 'pdf', pdf, req.body?.roleId);
       res.attachment(saved.filename).type('pdf').send(pdf);
     } catch (error) {
@@ -373,6 +392,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
         }
         return res.status(422).json({ error: 'Die Datei konnte nicht gelesen werden. Bitte eine gültige PDF- oder DOCX-Datei auswählen.' });
       }
+      if (!findRecord.get(id)) return res.status(404).json({ error: 'Akte nicht gefunden.' });
       const saved = db.transaction(() => {
         const document = contracts.archive(type, id, {}, extension, req.body, '', undefined, undefined, filename);
         recordUpload.run(document.id);

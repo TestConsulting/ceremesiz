@@ -177,10 +177,28 @@ async function viewFreelancers(inbox) {
       + entries.filter(([, value]) => value).map(([label, value]) => '<dt><strong>' + label
         + '</strong></dt><dd style="margin:0 0 8px;overflow-wrap:anywhere">' + esc(value) + '</dd>').join('')
       + '</dl><div class="actions"><button type="button" class="btn" data-contract>Vertragsverwaltung öffnen</button>'
+      + (!inbox ? '<button type="button" class="btn" data-delete-record>Mitarbeiterakte löschen</button>' : '')
       + (inbox && !record.reviewed ? '<button type="button" class="btn" data-review>Als geprüft markieren</button>' : '') + '</div>';
     detail.querySelector('[data-contract]').onclick = () => {
       contractRecord = id;
       go('freelancer-vertraege');
+    };
+    const remove = detail.querySelector('[data-delete-record]');
+    if (remove) remove.onclick = async () => {
+      if (!window.confirm('Mitarbeiterakte für „' + record.name + '“ endgültig löschen?')) return;
+      remove.disabled = true;
+      status.textContent = '';
+      try {
+        await workspaceRequest('/records/' + id, { method: 'DELETE', body: {} });
+        if (selected === id) {
+          selected = null;
+          detail.innerHTML = '<p class="freelancer-empty">Wähle eine Mitarbeiterakte aus.</p>';
+        }
+        await load();
+        status.textContent = 'Mitarbeiterakte gelöscht.';
+      } catch (error) {
+        status.textContent = error.message;
+      } finally { remove.disabled = false; }
     };
     const category = detail.querySelector('[data-record-category]');
     category.onchange = async () => {
