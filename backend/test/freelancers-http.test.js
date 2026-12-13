@@ -174,7 +174,14 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
       assert.equal(entry.uploaded, 1);
       const downloaded = await fetch(historyUrl + '/' + id + '/download', { headers: reader });
       assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), Buffer.from(bytes));
-      assert.equal((await updateWorkspace('/documents/' + id, { status: 'draft', done: false })).status, 400);
+      assert.equal((await updateWorkspace('/documents/' + id, { status: 'draft', done: false })).status, 200);
+      const updatedUpload = (await listWorkspace()).documents.find(doc => doc.id === id);
+      assert.equal(updatedUpload.status, 'draft');
+      assert.equal(updatedUpload.uploaded, 1);
+      const editUpload = await post(workspace + '/records/' + employee.id + '/' + type, {
+        documentId: id, status: 'draft', version: 0, values: {},
+      }, reader);
+      assert.equal(editUpload.status, 409);
     }
     const bundled = (await (await fetch(origin + workspace + '/templates/service', { headers: reader })).json())[0];
     assert.ok(bundled.variables.includes('Leistungsschein_Nummer'));

@@ -96,12 +96,31 @@ function viewContractWorkspace(settings = false) {
   };
   const button = (action, label, value = '') => '<button type="button" class="btn" data-action="' +
     action + '" data-value="' + esc(value) + '">' + esc(label) + '</button>';
-  const docCard = doc => '<article class="contract-doc"><strong>' + esc(doc.filename) + '</strong> <small>' + (doc.uploaded ? 'Hochgeladen · ' : '') +
-    esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small><div class="contract-actions">' +
-    button('open', 'Ansehen', doc.id) + button('rename', 'Umbenennen', doc.id) + (doc.status === 'draft' ? button('edit', 'Entwurf bearbeiten', doc.id) : '') +
-    '<select aria-label="Dokumentstatus" data-status="' + esc(doc.id) + '">' + workspaceOptions(doc.uploaded ? { complete: 'Erledigt', sent: 'Zur Signatur versandt', signed: 'Signiert' } : workspaceStatuses, doc.status) +
-    '</select><button type="button" class="btn contract-done" aria-label="Arbeiten abgeschlossen" aria-pressed="' +
-    Boolean(doc.done) + '" data-action="done" data-value="' + esc(doc.id) + '">✓</button></div></article>';
+  const icons = {
+    open: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
+    rename: '<path d="M4 20h16M6 16l2.5-.5L19 5l-3-3L5.5 12.5 5 16h1ZM14 4l3 3"/>',
+    edit: '<path d="M12 5H5v15h15v-7m-9 2 1-4 7-7 3 3-7 7-4 1Z"/>',
+    done: '<path d="m5 12 4 4L19 6"/>',
+  };
+  function docAction(action, label, doc, pressed) {
+    return '<button type="button" class="contract-doc-action' + (action === 'done' ? ' contract-done' : '') +
+      '" title="' + label + '" aria-label="' + label + '" data-action="' + action + '" data-value="' + esc(doc.id) + '"' +
+      (pressed === undefined ? '' : ' aria-pressed="' + pressed + '"') +
+      '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      icons[action] + '</svg></button>';
+  }
+  function docCard(doc) {
+    const format = /\.pdf$/i.test(doc.filename) ? 'PDF' : 'DOCX';
+    return '<article class="contract-doc"><div class="contract-doc-top"><span class="contract-file-icon" data-format="' + format +
+      '" aria-label="' + format + '"><span aria-hidden="true">' + format + '</span></span>' +
+      '<label class="contract-status" data-state="' + esc(doc.status) + '"><select aria-label="Dokumentstatus" data-status="' +
+      esc(doc.id) + '">' + workspaceOptions(workspaceStatuses, doc.status) + '</select></label></div>' +
+      '<div class="contract-doc-info"><strong>' + esc(doc.filename) + '</strong><small>' +
+      (doc.uploaded ? 'Hochgeladen · ' : '') + esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small></div>' +
+      '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) + docAction('rename', 'Umbenennen', doc) +
+      (doc.status === 'draft' && !doc.uploaded ? docAction('edit', 'Entwurf bearbeiten', doc) : '') +
+      docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div></article>';
+  }
 
   async function load() {
     ({ records, documents } = await workspaceRequest('/workspace'));

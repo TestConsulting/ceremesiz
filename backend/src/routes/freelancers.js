@@ -236,7 +236,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const row = contracts.get(req.params.id);
     if (!row) return res.sendStatus(404);
     const { status, done } = req.body;
-    if (!statuses.includes(status) || typeof done !== 'boolean' || (status === 'draft' && uploaded.get(row.id))) return res.sendStatus(400);
+    if (!statuses.includes(status) || typeof done !== 'boolean') return res.sendStatus(400);
     workflow.run(row.id, status, Number(done));
     res.json({ status, done });
   });
