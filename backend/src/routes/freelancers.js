@@ -282,8 +282,11 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const bytes = renderWorkspaceDocument(type, req.body);
     if (!bytes) return res.status(400).json({ error: 'Vorlage oder Eingabefelder sind ungültig. Bitte neu laden.' });
     const saved = db.transaction(() => {
-      const result = contracts.archive(type, id, req.body.values, 'docx', bytes, req.body.roleId, existing, req.body.version, filename);
-      workflow.run(result.id, status, 0);
+      const previous = existing ? contracts.values(existing) : null;
+      const values = { ...previous?.values, ...req.body.values };
+      const result = contracts.archive(type, id, values, 'docx', bytes, req.body.roleId ?? previous?.roleId,
+        existing, req.body.version, filename);
+      workflow.run(result.id, status, existing ? selectWorkflow.get(existing.id).done : 0);
       return result;
     })();
     res.json(saved);

@@ -151,6 +151,22 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const bundled = (await (await fetch(origin + workspace + '/templates/service', { headers: reader })).json())[0];
     assert.ok(bundled.variables.includes('Leistungsschein_Nummer'));
     assert.ok(bundled.variables.includes('Freelancer_Vorname'));
+    const updateProject = workspace + '/records/' + file.id + '/project';
+    const oldDraft = await (await post(updateProject, { version: 3, values: replacement, filename: 'Projektentwurf', status: 'draft' }, reader)).json();
+    assert.ok(oldDraft.id);
+    const projectTemplates = await (await fetch(origin + workspace + '/templates/project', { headers: reader })).json();
+    const currentProject = projectTemplates.find(item => item.version === 0);
+    const updatedValues = Object.fromEntries(currentProject.variables.map(key => [key, '']));
+    updatedValues.Endkunde_Firmenname = replacement.Eingesetzter_Kunde;
+    const migratedResponse = await post(updateProject, {
+      documentId: oldDraft.id, version: 0, values: updatedValues, status: 'draft',
+    }, reader);
+    assert.equal(migratedResponse.status, 200);
+    assert.deepEqual(await migratedResponse.json(), oldDraft);
+    const migrated = await (await fetch(historyUrl + '/' + oldDraft.id, { headers: reader })).json();
+    assert.equal(migrated.templateVersion, 0);
+    assert.equal(migrated.values.Endkunde_Firmenname, replacement.Eingesetzter_Kunde);
+    assert.equal(migrated.values.Straße_und_Hausnummer, replacement.Straße_und_Hausnummer);
     const serviceValues = Object.fromEntries(bundled.variables.map(key => [key, '']));
     Object.assign(serviceValues, { Leistungsschein_Nummer: 'LS-2026-03', Freelancer_Vorname: 'Test', Freelancer_Nachname: 'Person' });
     const createService = workspace + '/records/' + employee.id + '/service';

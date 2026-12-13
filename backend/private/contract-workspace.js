@@ -17,7 +17,32 @@ const workspaceLegacy = {
   Endkunde_Firmenname: ['Eingesetzter_Kunde', 'client'],
   Endkunde_Strasse_Hausnummer: ['Kunde_Adresse', 'clientAddress'],
   Projektnummer: ['TestConsulting_Projektnummer', 'reference'],
+  Leistungsschein_Nummer: ['Leistungsnachweis_Nummer', 'referenz'],
+  Leistungsschein_Projekt: ['Projekt', 'Projektbezeichnung'],
+  Leistungsschein_Projektbeschreibung: ['Projektbeschreibung', 'Leistungsbeschreibung', 'scope'],
+  Leistungsschein_Projektbeginn_Projektende: ['Projektzeitraum', 'Zeitraum'],
+  Leistungsschein_Rolle: ['Rolle', 'role'],
+  Leistungsschein_Konditionen: ['Konditionen'],
+  Leistungsschein_Datum: ['Datum', 'Ausstellungsdatum'],
 };
+function workspaceFieldId(type, key) {
+  const normalized = contractKey(key);
+  const person = workspacePerson[key] || contractPersonKeys[normalized];
+  if (person) return 'person:' + person;
+  const legacy = Object.entries(workspaceLegacy).find(([field, aliases]) =>
+    (type === 'service' ? !field.startsWith('Freelancer_') && field !== 'Projektnummer' : !field.startsWith('Leistungsschein_')) &&
+    [field, ...aliases].some(alias => contractKey(alias) === normalized));
+  return legacy ? contractKey(legacy[0]) : normalized;
+}
+
+function workspaceValue(type, key, values) {
+  if (!values) return undefined;
+  if (Object.hasOwn(values, key)) return values[key];
+  const id = workspaceFieldId(type, key);
+  const alias = Object.keys(values).find(source => workspaceFieldId(type, source) === id);
+  return alias === undefined ? undefined : values[alias];
+}
+
 const workspaceLabel = key => key.replaceAll('_', ' ');
 const workspaceOptions = (options, selected) => Object.entries(options).map(([id, name]) =>
   '<option value="' + esc(id) + '"' + (id === selected ? ' selected' : '') + '>' + esc(name) + '</option>').join('');
@@ -170,7 +195,7 @@ function viewContractWorkspace(settings = false) {
     scene('<div class="contract-actions">' + button('back', 'Zurück') + '<h2>' + workspaceTypes[type] +
       '</h2></div><div class="contract-actions"><label>Word-Vorlage <select data-template>' +
       templates.map(item => '<option value="' + item.version + '"' + (item === active ? ' selected' : '') + '>' + esc(item.name) + '</option>').join('') +
-      '</select></label>' +
+      '</select></label>' + (draft ? button('current-layout', 'Aktuelles Layout übernehmen') : '') +
       (!settings && !draftId ? '<label>Aus vorhandenem Dokument <select data-reuse>' + workspaceOptions({
         "": "Auswählen", ...Object.fromEntries(documents.filter(doc => doc.recordId === selectedRecord && doc.type === type)
           .map(doc => [doc.id, new Date(doc.created).toLocaleString('de-DE') + ' · ' + workspaceStatuses[doc.status]])),
@@ -186,6 +211,7 @@ function viewContractWorkspace(settings = false) {
     const frame = content.querySelector('iframe');
     const report = content.querySelector('[data-preview-status]');
     const fields = content.querySelector('[data-fields]');
+    const templateSelect = content.querySelector('[data-template]');
     const form = content.querySelector('form');
     const values = () => Object.fromEntries([...fields.querySelectorAll('textarea')].map(input => [input.name, input.value]));
     function queuePreview() {
@@ -199,24 +225,35 @@ function viewContractWorkspace(settings = false) {
         }), report);
       }, 700);
     }
-    function renderFields(saved) {
+    let draftValues = { ...draft?.values };
+    function renderFields(saved, retained) {
       const presets = config.defaults;
       const personValues = details && contractRecordValues(details.details, active.variables);
       fields.innerHTML = active.variables.map(key => {
         const property = workspacePerson[key] || contractPersonKeys[contractKey(key)];
-        const aliases = workspaceLegacy[key] || [];
-        const preset = presets[key] ?? aliases.map(alias => presets[alias]).find(value => value !== undefined);
-        const value = saved?.[key] ?? ((property && personValues?.[property]) || preset || '');
+        const preset = workspaceValue(type, key, presets);
+        const value = workspaceValue(type, key, saved) ?? workspaceValue(type, key, retained) ??
+          ((property && personValues?.[property]) || preset || '');
         return '<label>' + workspaceLabel(key) + '<textarea maxlength="5000" rows="' +
           (/beschreibung|aufgaben/i.test(key) ? 4 : 1) + '" name="' + key + '">' + esc(value) + '</textarea></label>';
       }).join('');
       queuePreview();
     }
-    renderFields(draft?.values);
+    renderFields(draftValues);
     fields.addEventListener('input', queuePreview);
-    content.querySelector('[data-template]').onchange = event => {
-      active = templates.find(item => item.version === Number(event.target.value));
-      renderFields();
+    function switchTemplate(next) {
+      if (!next) return;
+      const current = values();
+      active = next;
+      templateSelect.value = next.version;
+      renderFields(current, draftValues);
+      draftValues = { ...draftValues, ...current };
+    }
+    templateSelect.onchange = () => switchTemplate(templates.find(item => item.version === Number(templateSelect.value)));
+    const currentLayout = content.querySelector('[data-action="current-layout"]');
+    if (currentLayout) currentLayout.onclick = () => {
+      switchTemplate(templates.find(item => item.version === 0));
+      message.textContent = 'Aktuelles Layout geladen. Speichere den Entwurf, um es zu übernehmen.';
     };
     const reuse = content.querySelector('[data-reuse]');
     if (reuse) reuse.onchange = async () => {
