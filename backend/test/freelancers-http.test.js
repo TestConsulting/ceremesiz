@@ -293,6 +293,17 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.equal((await setSignature(null)).status, 200);
     assert.equal((await listWorkspace()).documents.find(doc => doc.id === signedId).signedForId, null);
     assert.equal((await setSignature(signedId)).status, 200);
+    assert.equal((await updateWorkspace('/documents/' + oldDraft.id, { status: 'signed', done: true })).status, 200);
+    const editedSignedWord = await post(updateProject, {
+      documentId: oldDraft.id, version: 0, values: updatedValues, status: 'complete', filename: 'Word aktualisiert',
+    }, reader);
+    assert.equal(editedSignedWord.status, 200);
+    const editedPair = (await listWorkspace()).documents;
+    assert.equal(editedPair.find(doc => doc.id === oldDraft.id).filename, 'Word aktualisiert.docx');
+    assert.equal(editedPair.find(doc => doc.id === oldDraft.id).status, 'signed');
+    assert.equal(editedPair.find(doc => doc.id === oldDraft.id).signedPdfId, signedId);
+    assert.deepEqual(Buffer.from(await (await fetch(historyUrl + '/' + signedId + '/download', { headers: reader })).arrayBuffer()), pdfBytes);
+    assert.equal((await updateWorkspace('/documents/' + oldDraft.id, { status: 'draft', done: false })).status, 200);
     assert.equal((await deleteDocument(oldDraft.id)).status, 200);
     assert.equal((await listWorkspace()).documents.find(doc => doc.id === signedId).signedForId, null);
     assert.equal((await deleteDocument(signedId)).status, 200);

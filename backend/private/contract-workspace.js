@@ -259,7 +259,8 @@ function viewContractWorkspace(settings = false) {
     return '<div class="contract-doc-toolbar">' + docAction('open', signedPdf ? 'Signiertes PDF ansehen' : 'Ansehen', signedPdf || doc) +
       (fromServices && !doc.uploaded ? docAction('plus', 'Neuen Leistungsschein aus diesem erstellen', doc) : '') +
       docAction('rename', doc.type === 'service' ? 'Leistungsschein bearbeiten' : 'Dateiname und Zeitraum bearbeiten', doc) +
-      (doc.status === 'draft' && !doc.uploaded ? docAction('edit', 'Entwurf bearbeiten', doc) : '') +
+      (!doc.uploaded && /\.docx$/i.test(doc.filename) && (doc.type === 'project' || doc.status === 'draft')
+        ? docAction('edit', doc.type === 'project' ? 'Word-Fassung bearbeiten' : 'Entwurf bearbeiten', doc) : '') +
       (canDeleteDocument(doc) ? docAction('delete', doc.uploaded ? 'Hochgeladene Datei löschen' : 'Entwurf löschen', doc) : '') +
       docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>';
   }
@@ -268,17 +269,21 @@ function viewContractWorkspace(settings = false) {
     const signedPdf = doc.signedPdfId && documents.find(item => item.id === doc.signedPdfId);
     const period = doc.period?.start || doc.period?.end ? doc.period : signedPdf?.period;
     const projectActions = doc.type !== 'project' ? '' : signedPdf ?
-      '<div class="contract-actions">' + button('open', 'Signiertes PDF', signedPdf.id) +
-      '<a class="btn" href="/api/freelancers/contract-history/' + encodeURIComponent(doc.id) + '/download">Word herunterladen</a>' +
-      button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) + '</div>' :
+      '<div class="contract-file-pair"><a class="contract-file-row" href="/api/freelancers/contract-history/' +
+      encodeURIComponent(doc.id) + '/download" download><span class="contract-file-label" data-format="DOCX">DOCX</span>' +
+      '<span>' + esc(doc.filename) + '</span><span aria-hidden="true">↓</span></a>' +
+      '<button class="contract-file-row" type="button" data-action="open" data-value="' + esc(signedPdf.id) +
+      '"><span class="contract-file-label" data-format="PDF">PDF</span><span>' + esc(signedPdf.filename) +
+      '</span><span aria-hidden="true">↗</span></button></div>' +
+      button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) :
       format === 'DOCX' ? '<div class="contract-actions">' + button('upload-signature', 'Signiertes PDF hinzufügen', doc.id) +
       '<input hidden type="file" accept=".pdf" data-document-file="project" data-signed-for="' + esc(doc.id) + '"></div>' :
       doc.uploaded ? '<div class="contract-actions">' + button('link-signature', 'Mit Vertrag verknüpfen', doc.id) + '</div>' : '';
     return '<article class="contract-doc" data-document-id="' + esc(doc.id) + '"><div class="contract-doc-top"><span class="contract-file-icon" data-format="' + format +
       '" aria-label="' + format + '"><span aria-hidden="true">' + format + '</span></span>' +
       (movable ? docAction('move', 'Dokument verschieben (ziehen oder Pfeiltasten)', doc) : '') +
-      (signedPdf ? '<span class="contract-status" data-state="signed">Signiert</span>' : documentStatus(doc)) + '</div>' +
-      '<div class="contract-doc-info"><strong>' + esc(doc.filename) + '</strong><small>' +
+      (signedPdf ? '<span class="contract-status contract-status-static" data-state="signed">Signiert</span>' : documentStatus(doc)) + '</div>' +
+      '<div class="contract-doc-info">' + (signedPdf ? '' : '<strong>' + esc(doc.filename) + '</strong>') + '<small>' +
       (doc.uploaded ? 'Hochgeladen · ' : '') + esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small>' +
       '<span class="contract-period" data-empty="' + !(period?.start || period?.end) + '">' + esc(periodLabel(period)) + '</span></div>' +
       projectActions + documentActions(doc, false, signedPdf) + '</article>';
@@ -506,6 +511,7 @@ function viewContractWorkspace(settings = false) {
     let active = templates.find(item => item.version === (selectedVersion ?? draft?.templateVersion))
       || templates.find(item => draft && item.variables.every(key => Object.hasOwn(draft.values, key)))
       || templates.find(item => item.version === 0) || templates[0];
+    const existingProject = type === 'project' && documents.find(doc => doc.id === draftId);
     let timer;
     const reuseSources = documents.filter(doc => doc.type === type && !doc.signedForId &&
       (type === 'project' || type === 'service' || (doc.recordId === selectedRecord && !doc.uploaded)));
@@ -533,9 +539,12 @@ function viewContractWorkspace(settings = false) {
       '</div><div class="contract-editor"><section><p data-preview-status></p><iframe title="PDF-Live-Vorschau"></iframe></section>' +
       '<form>' + (settings ? '<h3>Standardwerte</h3>' : '<label>Dateiname <input name="filename" maxlength="120" required value="' +
         esc((documents.find(doc => doc.id === draftId)?.filename || workspaceTypes[type] + '.docx').replace(/\\.docx$/i, '')) + '"></label>') +
+      (existingProject?.signedPdfId ? '<p class="contract-field-hint">Änderungen werden in der Word-Fassung gespeichert. Die signierte PDF-Fassung bleibt wie eingereicht.</p>' : '') +
       '<div data-fields></div><div class="contract-actions">' +
       (settings ? '<button class="btn" type="submit">Standardwerte speichern</button>' :
-        '<button class="btn" type="submit" value="draft">Entwurf speichern</button><button class="btn" type="submit" value="complete">Dokument erstellen</button>') +
+        existingProject && existingProject.status !== 'draft' ?
+          '<button class="btn primary" type="submit" value="complete">Änderungen speichern</button>' :
+          '<button class="btn" type="submit" value="draft">Entwurf speichern</button><button class="btn" type="submit" value="complete">Dokument erstellen</button>') +
       '</div></form></div>');
     const frame = content.querySelector('iframe');
     const report = content.querySelector('[data-preview-status]');
@@ -762,13 +771,25 @@ function viewContractWorkspace(settings = false) {
     const wraps = card.parentElement.clientWidth < 2 * rect.width;
     return wraps ? event.clientY < rect.top + rect.height / 2 : event.clientX < rect.left + rect.width / 2;
   };
+  function draggedSignature(event, target) {
+    if (target.parentElement.getAttribute('aria-busy') === 'true') return;
+    const rect = target.getBoundingClientRect();
+    const relative = target.parentElement.clientWidth < 2 * rect.width
+      ? (event.clientY - rect.top) / rect.height : (event.clientX - rect.left) / rect.width;
+    if (relative < .25 || relative > .75) return;
+    const pair = [dragCard, target].map(card => documents.find(doc => doc.id === card.dataset.documentId));
+    if (pair.some(doc => doc?.type !== 'project')) return;
+    const word = pair.find(doc => /\.docx$/i.test(doc.filename) && !doc.signedPdfId);
+    const pdf = pair.find(doc => /\.pdf$/i.test(doc.filename) && doc.uploaded && !doc.signedForId);
+    if (word && pdf) return { word, pdf };
+  }
   content.addEventListener('dragover', event => {
     clearDropMark();
     const target = dropTarget(event);
     if (!target) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
-    target.dataset.dropSide = dropBefore(event, target) ? 'before' : 'after';
+    target.dataset.dropSide = draggedSignature(event, target) ? 'merge' : dropBefore(event, target) ? 'before' : 'after';
     dropMark = target;
   });
   content.addEventListener('dragleave', event => {
@@ -779,7 +800,16 @@ function viewContractWorkspace(settings = false) {
     clearDropMark();
     if (!target) return;
     event.preventDefault();
-    void saveOrder(dragCard, target, dropBefore(event, target));
+    const pair = draggedSignature(event, target);
+    if (!pair) {
+      void saveOrder(dragCard, target, dropBefore(event, target));
+      return;
+    }
+    const lane = target.parentElement;
+    lane.setAttribute('aria-busy', 'true');
+    saveSignature(pair.word.id, pair.pdf.id, target)
+      .catch(error => { message.textContent = error.message; })
+      .finally(() => lane.removeAttribute('aria-busy'));
   });
   content.addEventListener('dragend', () => {
     clearDropMark();

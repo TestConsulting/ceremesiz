@@ -489,9 +489,11 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const { documentId, status } = req.body;
     if (!['draft', 'complete'].includes(status)) return res.sendStatus(400);
     const existing = documentId && contracts.get(documentId);
+    const previousWorkflow = existing && selectWorkflow.get(existing.id);
     if (documentId && (!existing || existing.record_id !== id || existing.type !== type ||
-        selectWorkflow.get(existing.id)?.status !== 'draft' || uploaded.get(existing.id))) {
-      return res.status(409).json({ error: 'Dieser Entwurf kann nicht mehr bearbeitet werden.' });
+        !existing.filename.toLowerCase().endsWith('.docx') ||
+        (type !== 'project' && previousWorkflow?.status !== 'draft') || uploaded.get(existing.id))) {
+      return res.status(409).json({ error: 'Dieses Dokument kann hier nicht bearbeitet werden.' });
     }
     const filename = req.body.filename === undefined ? undefined : documentFilename(req.body.filename, 'docx');
     if (filename === null) return res.status(400).json({ error: 'Bitte gib einen gültigen Dateinamen ein.' });
@@ -502,7 +504,8 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
       const values = { ...previous?.values, ...req.body.values };
       const result = contracts.archive(type, id, values, 'docx', bytes, req.body.roleId ?? previous?.roleId,
         existing, req.body.version, filename);
-      workflow.run(result.id, status, existing ? selectWorkflow.get(existing.id).done : 0);
+      const previousStatus = previousWorkflow?.status ?? 'complete';
+      workflow.run(result.id, existing && previousStatus !== 'draft' ? previousStatus : status, previousWorkflow?.done ?? 0);
       return result;
     })();
     res.json(saved);
