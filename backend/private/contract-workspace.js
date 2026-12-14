@@ -73,8 +73,8 @@ function periodLabel(period) {
   return 'Zeitraum offen';
 }
 
-function latestProjectContract(documents) {
-  return documents.filter(doc => doc.type === 'project').sort((a, b) => {
+function latestServiceDocument(documents) {
+  return documents.filter(doc => doc.type === 'service').sort((a, b) => {
     const latestA = a.period?.end || a.period?.start || '';
     const latestB = b.period?.end || b.period?.start || '';
     return latestB.localeCompare(latestA) ||
@@ -315,8 +315,8 @@ function viewContractWorkspace(settings = false) {
     renderResults();
   }
   function personContractSummary(entries) {
-    const doc = latestProjectContract(entries);
-    return '<div class="contract-record-summary" aria-label="Letzter Projekteinzelvertrag"' +
+    const doc = latestServiceDocument(entries);
+    return '<div class="contract-record-summary" aria-label="Letzter Leistungsschein"' +
       (doc ? ' title="' + esc(doc.filename) + '"' : '') + '><span class="contract-overview-period">' +
       (doc ? esc(periodLabel(doc.period)) : '–') + '</span><span class="contract-status" data-state="' +
       esc(doc?.status || 'missing') + '">' + esc(doc ? workspaceStatuses[doc.status] : 'Fehlt') + '</span></div>';
