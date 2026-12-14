@@ -67,6 +67,10 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     CREATE TABLE IF NOT EXISTS freelancer_contract_uploads (
       id TEXT PRIMARY KEY REFERENCES freelancer_contract_history(id)
     );
+    CREATE TABLE IF NOT EXISTS freelancer_project_signatures (
+      word_id TEXT PRIMARY KEY NOT NULL REFERENCES freelancer_contract_history(id) ON DELETE CASCADE,
+      pdf_id TEXT UNIQUE NOT NULL REFERENCES freelancer_contract_history(id) ON DELETE CASCADE
+    );
     CREATE TABLE IF NOT EXISTS freelancer_employment (
       record_id TEXT PRIMARY KEY, category TEXT NOT NULL
     );
@@ -246,6 +250,36 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const selectWorkflow = db.prepare('SELECT status, done FROM freelancer_contract_workflow WHERE id=?');
   const uploaded = db.prepare('SELECT id FROM freelancer_contract_uploads WHERE id=?');
   const recordUpload = db.prepare('INSERT INTO freelancer_contract_uploads VALUES (?)');
+  const signatureForWord = db.prepare('SELECT pdf_id FROM freelancer_project_signatures WHERE word_id=?');
+  const signatureForPdf = db.prepare('SELECT word_id FROM freelancer_project_signatures WHERE pdf_id=?');
+  const addSignature = db.prepare('INSERT INTO freelancer_project_signatures VALUES (?, ?)');
+  function availableProjectWord(id, recordId) {
+    const row = contracts.get(id);
+    return row?.type === 'project' && row.record_id === recordId && row.filename.toLowerCase().endsWith('.docx') &&
+      !signatureForWord.get(id);
+  }
+  router.put('/workspace/documents/:id/signature', sameOrigin, requireCsrf, (req, res) => {
+    const wordId = req.params.id;
+    const { pdfId } = req.body;
+    const link = db.transaction(() => {
+      const current = signatureForWord.get(wordId);
+      if (pdfId === null) {
+        if (!current) return false;
+        db.prepare('DELETE FROM freelancer_project_signatures WHERE word_id=?').run(wordId);
+        return true;
+      }
+      if (typeof pdfId !== 'string') return false;
+      if (current?.pdf_id === pdfId) return true;
+      const pdf = contracts.get(pdfId);
+      if (pdf?.type !== 'project' || !pdf.filename.toLowerCase().endsWith('.pdf') ||
+          !uploaded.get(pdfId) || signatureForPdf.get(pdfId) || !availableProjectWord(wordId, pdf.record_id)) return false;
+      addSignature.run(wordId, pdfId);
+      workflow.run(pdfId, 'signed', selectWorkflow.get(pdfId)?.done ?? 0);
+      return true;
+    });
+    if (!link.immediate()) return res.status(409).json({ error: 'Wähle ein freies Word-Dokument und ein hochgeladenes PDF aus derselben Mitarbeiterakte.' });
+    res.json({ ok: true });
+  });
   const laneIds = db.prepare(`SELECT h.id FROM freelancer_contract_history h
     LEFT JOIN freelancer_contract_order o ON o.id=h.id WHERE h.record_id=? AND h.type=?
     ORDER BY o.position IS NULL, o.position, h.created DESC, h.rowid DESC`);
@@ -269,10 +303,12 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const records = db.prepare(`SELECT r.id, r.name, r.email, COALESCE(e.category, 'freelancer') AS category
       FROM freelancer_records r LEFT JOIN freelancer_employment e ON e.record_id=r.id ORDER BY r.name COLLATE NOCASE`).all();
     const documents = db.prepare(`SELECT h.id, h.type, h.record_id AS recordId, h.created, h.filename, h.payload,
-      COALESCE(w.status, 'complete') AS status, COALESCE(w.done, 0) AS done, u.id IS NOT NULL AS uploaded, o.position
+      COALESCE(w.status, 'complete') AS status, COALESCE(w.done, 0) AS done, u.id IS NOT NULL AS uploaded, o.position, s.pdf_id AS signedPdfId, p.word_id AS signedForId
       FROM freelancer_contract_history h LEFT JOIN freelancer_contract_workflow w ON w.id=h.id
       LEFT JOIN freelancer_contract_uploads u ON u.id=h.id
       LEFT JOIN freelancer_contract_order o ON o.id=h.id
+      LEFT JOIN freelancer_project_signatures s ON s.word_id=h.id
+      LEFT JOIN freelancer_project_signatures p ON p.pdf_id=h.id
       ORDER BY h.created DESC, h.rowid DESC`).all().map(row => {
       const { payload, ...entry } = row;
       return { ...entry, ...contracts.details(row) };
@@ -328,6 +364,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const removeDocument = db.transaction(id => {
     if (!documentExists.get(id)) return 404;
     if (!uploaded.get(id) && selectWorkflow.get(id)?.status !== 'draft') return 409;
+    db.prepare('DELETE FROM freelancer_project_signatures WHERE word_id=? OR pdf_id=?').run(id, id);
     db.prepare('DELETE FROM freelancer_contract_uploads WHERE id=?').run(id);
     db.prepare('DELETE FROM freelancer_contract_workflow WHERE id=?').run(id);
     db.prepare('DELETE FROM freelancer_contract_order WHERE id=?').run(id);
@@ -433,12 +470,17 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
         return res.status(422).json({ error: 'Die Datei konnte nicht gelesen werden. Bitte eine gültige PDF- oder DOCX-Datei auswählen.' });
       }
       if (!findRecord.get(id)) return res.status(404).json({ error: 'Akte nicht gefunden.' });
+      const wordId = req.query.signedFor;
       const saved = db.transaction(() => {
+        if (wordId !== undefined && (typeof wordId !== 'string' || type !== 'project' || extension !== 'pdf' ||
+            !availableProjectWord(wordId, id))) return null;
         const document = contracts.archive(type, id, {}, extension, req.body, '', undefined, undefined, filename);
         recordUpload.run(document.id);
-        workflow.run(document.id, 'complete', 0);
+        workflow.run(document.id, wordId ? 'signed' : 'complete', 0);
+        if (wordId) addSignature.run(wordId, document.id);
         return document;
-      })();
+      }).immediate();
+      if (!saved) return res.status(409).json({ error: 'Für diesen Vertrag kann kein signiertes PDF hinzugefügt werden.' });
       res.status(201).json(saved);
     });
   router.post('/workspace/records/:id/:type', sameOrigin, requireCsrf, (req, res) => {

@@ -276,7 +276,26 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const deleteDocument = id => fetch(origin + workspace + '/documents/' + id, {
       method: 'DELETE', headers: { ...reader, origin, 'Content-Type': 'application/json' }, body: '{}',
     });
+    const uploadSignedPdf = (owner, signedFor) => fetch(origin + workspace + '/records/' + owner + '/project/upload?' +
+      new URLSearchParams({ name: 'Signiert.pdf', ...(signedFor ? { signedFor } : {}) }), {
+      method: 'POST', headers: { ...reader, origin, 'Content-Type': 'application/pdf' }, body: pdfBytes,
+    });
+    const setSignature = pdfId => updateWorkspace('/documents/' + oldDraft.id + '/signature', { pdfId });
+    assert.equal((await uploadSignedPdf(employee.id, oldDraft.id)).status, 409);
+    const signedUpload = await uploadSignedPdf(file.id, oldDraft.id);
+    assert.equal(signedUpload.status, 201);
+    const { id: signedId } = await signedUpload.json();
+    let pair = (await listWorkspace()).documents;
+    assert.equal(pair.find(doc => doc.id === oldDraft.id).signedPdfId, signedId);
+    assert.equal(pair.find(doc => doc.id === signedId).signedForId, oldDraft.id);
+    assert.equal(pair.find(doc => doc.id === signedId).status, 'signed');
+    assert.equal((await uploadSignedPdf(file.id, oldDraft.id)).status, 409);
+    assert.equal((await setSignature(null)).status, 200);
+    assert.equal((await listWorkspace()).documents.find(doc => doc.id === signedId).signedForId, null);
+    assert.equal((await setSignature(signedId)).status, 200);
     assert.equal((await deleteDocument(oldDraft.id)).status, 200);
+    assert.equal((await listWorkspace()).documents.find(doc => doc.id === signedId).signedForId, null);
+    assert.equal((await deleteDocument(signedId)).status, 200);
     assert.equal((await listWorkspace()).documents.some(doc => doc.id === oldDraft.id), false);
     assert.equal((await fetch(historyUrl + '/' + oldDraft.id + '/download', { headers: reader })).status, 404);
     assert.equal(db.prepare('SELECT id FROM freelancer_contract_order WHERE id=?').get(oldDraft.id), undefined);
