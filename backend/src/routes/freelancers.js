@@ -30,6 +30,7 @@ const fields = {
   street: 180, postcode: 20, city: 100, country: 100,
   accountHolder: 180, iban: 42, taxNumber: 40,
 };
+const editableFields = { ...fields, companyEmail: 254, companyContact: 180 };
 const optional = new Set(['phone', 'company', 'taxNumber']);
 const digest = token => crypto.createHash('sha256').update(token).digest('hex');
 
@@ -157,12 +158,12 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     if (!row) return res.status(404).json({ error: 'Akte nicht gefunden.' });
     const details = decryptRecord(row);
     for (const [field, raw] of Object.entries(req.body || {})) {
-      if (!Object.hasOwn(fields, field) || typeof raw !== 'string' || raw.length > fields[field] || /[\x00-\x1f\x7f]/.test(raw)) {
+      if (!Object.hasOwn(editableFields, field) || typeof raw !== 'string' || raw.length > editableFields[field] || /[\x00-\x1f\x7f]/.test(raw)) {
         return res.status(400).json({ error: 'Bitte prüfe die Eingaben.' });
       }
       let value = raw.trim();
-      if (field === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-        return res.status(400).json({ error: 'Bitte gib eine gültige E-Mail-Adresse ein.' });
+      if ((field === 'email' || field === 'companyEmail') && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+        return res.status(400).json({ error: field === 'companyEmail' ? 'Bitte gib eine gültige Firmen-E-Mail-Adresse ein.' : 'Bitte gib eine gültige E-Mail-Adresse ein.' });
       }
       if (field === 'iban') {
         value = value.replace(/\s/g, '').toUpperCase();

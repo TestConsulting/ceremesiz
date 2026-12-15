@@ -49,7 +49,8 @@ function manualEmployeeForm(record) {
     ['company', 'Firma', 180, 'organization'], ['street', 'Straße und Hausnummer', 180, 'address-line1'],
     ['postcode', 'PLZ', 20, 'postal-code'], ['city', 'Ort', 100, 'address-level2'],
     ['country', 'Land', 100, 'country-name'],
-    ...(record ? [['accountHolder', 'Kontoinhaber', 180], ['iban', 'IBAN', 42],
+    ...(record ? [['companyEmail', 'Firmen-E-Mail (optional)', 254], ['companyContact', 'Firmenkontakt (optional)', 180],
+      ['accountHolder', 'Kontoinhaber', 180], ['iban', 'IBAN', 42],
       ['taxNumber', 'Geschäftliche Steuer-Nr. oder USt-IdNr.', 40]] : []),
   ];
   return '<form class="manual-employee-form"><h2>' +
@@ -58,7 +59,7 @@ function manualEmployeeForm(record) {
     fields.map(([key, label, max, autocomplete], index) => '<label class="field">' + label +
       '<input name="' + key + '" maxlength="' + max + '" autocomplete="' + (autocomplete || 'off') +
       '" value="' + esc(record?.details[key] ?? '') + '"' +
-      (index < 2 ? ' required' : '') + (key === 'email' ? ' type="email"' : key === 'phone' ? ' type="tel"' : '') +
+      (index < 2 ? ' required' : '') + (['email', 'companyEmail'].includes(key) ? ' type="email"' : key === 'phone' ? ' type="tel"' : '') +
       '></label>').join('') + '</div>' +
     (record ? '<p role="alert" data-edit-error hidden></p>' :
       '<label class="employee-flag"><input type="checkbox" name="freelancer" value="yes"><span>Freelancer</span></label>') +
@@ -173,6 +174,7 @@ async function viewFreelancers(inbox) {
     const entries = [
       ['Kontakt-E-Mail', d.email],
       ['Telefon', d.phone], ['Firma', d.company],
+      ['Firmen-E-Mail', d.companyEmail], ['Firmenkontakt', d.companyContact],
       ['Anschrift', [d.street, [d.postcode, d.city].filter(Boolean).join(' '), d.country].filter(Boolean).join(', ')],
       ['Kontoinhaber', d.accountHolder], ['IBAN', d.iban], ['Geschäftliche Steuer-Nr. oder USt-IdNr.', d.taxNumber],
     ];

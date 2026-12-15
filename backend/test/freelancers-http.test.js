@@ -158,12 +158,17 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
       method: 'PUT', headers: { ...headers, ...session }, body: JSON.stringify(body),
     });
     assert.equal((await updateDetails({ firstName: 'Blocked' }, { cookie: reader.cookie })).status, 403);
+    assert.equal((await updateDetails({ companyEmail: 'invalid' })).status, 400);
     assert.equal((await updateDetails({ iban: 'DE123' })).status, 400);
     assert.equal((await updateDetails({
-      firstName: 'Updated', email: 'updated@example.invalid', iban: 'DE89 3704 0044 0532 0130 00',
+      firstName: 'Updated', email: 'updated@example.invalid', companyEmail: 'partner@example.invalid',
+      companyContact: 'Test Kontakt', iban: 'DE89 3704 0044 0532 0130 00',
     })).status, 200);
     const edited = await (await fetch(origin + api + '/records/' + spare.id, { headers: reader })).json();
     assert.equal(edited.name, 'Updated Test');
+    assert.equal(edited.details.companyEmail, 'partner@example.invalid');
+    assert.equal(edited.details.companyContact, 'Test Kontakt');
+    assert.equal(edited.details.email, 'updated@example.invalid');
     assert.equal(edited.details.iban, 'DE89370400440532013000');
     assert.equal(edited.category, 'employee');
     assert.equal((await listWorkspace()).records.find(item => item.id === spare.id).email, 'updated@example.invalid');
