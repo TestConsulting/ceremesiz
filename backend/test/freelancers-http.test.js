@@ -384,6 +384,9 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     assert.equal((await listWorkspace()).documents.find(item => item.id === serviceId).filename, 'Leistungsschein geprüft.docx');
     const serviceBytes = await (await fetch(historyUrl + '/' + serviceId + '/download', { headers: reader })).arrayBuffer();
     const serviceXml = new PizZip(Buffer.from(serviceBytes)).file('word/document.xml').asText();
+    const descriptionParagraph = serviceXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)
+      .find(paragraph => paragraph.includes('Fett &amp; sicher'));
+    assert.match(descriptionParagraph, /<w:ind w:left="2710"\/>/);
     assert.match(serviceXml, /LS-2026-03/);
     assert.match(serviceXml, /Test Person/);
     assert.match(serviceXml, /<w:b w:val="1"\/><w:i w:val="0"\/><\/w:rPr><w:t xml:space="preserve">Fett &amp; sicher/);
