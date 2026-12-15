@@ -253,9 +253,9 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
   const signatureForWord = db.prepare('SELECT pdf_id FROM freelancer_project_signatures WHERE word_id=?');
   const signatureForPdf = db.prepare('SELECT word_id FROM freelancer_project_signatures WHERE pdf_id=?');
   const addSignature = db.prepare('INSERT INTO freelancer_project_signatures VALUES (?, ?)');
-  function availableProjectWord(id, recordId) {
+  function availableSignatureWord(id, recordId, type) {
     const row = contracts.get(id);
-    return row?.type === 'project' && row.record_id === recordId && row.filename.toLowerCase().endsWith('.docx') &&
+    return row?.type === type && row.record_id === recordId && row.filename.toLowerCase().endsWith('.docx') &&
       !signatureForWord.get(id);
   }
   router.put('/workspace/documents/:id/signature', sameOrigin, requireCsrf, (req, res) => {
@@ -271,8 +271,8 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
       if (typeof pdfId !== 'string') return false;
       if (current?.pdf_id === pdfId) return true;
       const pdf = contracts.get(pdfId);
-      if (pdf?.type !== 'project' || !pdf.filename.toLowerCase().endsWith('.pdf') ||
-          !uploaded.get(pdfId) || signatureForPdf.get(pdfId) || !availableProjectWord(wordId, pdf.record_id)) return false;
+      if (!contractTypes.includes(pdf?.type) || !pdf.filename.toLowerCase().endsWith('.pdf') ||
+          !uploaded.get(pdfId) || signatureForPdf.get(pdfId) || !availableSignatureWord(wordId, pdf.record_id, pdf.type)) return false;
       addSignature.run(wordId, pdfId);
       workflow.run(pdfId, 'signed', selectWorkflow.get(pdfId)?.done ?? 0);
       return true;
@@ -472,8 +472,8 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
       if (!findRecord.get(id)) return res.status(404).json({ error: 'Akte nicht gefunden.' });
       const wordId = req.query.signedFor;
       const saved = db.transaction(() => {
-        if (wordId !== undefined && (typeof wordId !== 'string' || type !== 'project' || extension !== 'pdf' ||
-            !availableProjectWord(wordId, id))) return null;
+        if (wordId !== undefined && (typeof wordId !== 'string' || extension !== 'pdf' ||
+            !availableSignatureWord(wordId, id, type))) return null;
         const document = contracts.archive(type, id, {}, extension, req.body, '', undefined, undefined, filename);
         recordUpload.run(document.id);
         workflow.run(document.id, wordId ? 'signed' : 'complete', 0);
@@ -492,7 +492,7 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const previousWorkflow = existing && selectWorkflow.get(existing.id);
     if (documentId && (!existing || existing.record_id !== id || existing.type !== type ||
         !existing.filename.toLowerCase().endsWith('.docx') ||
-        (type !== 'project' && previousWorkflow?.status !== 'draft') || uploaded.get(existing.id))) {
+        uploaded.get(existing.id))) {
       return res.status(409).json({ error: 'Dieses Dokument kann hier nicht bearbeitet werden.' });
     }
     const filename = req.body.filename === undefined ? undefined : documentFilename(req.body.filename, 'docx');

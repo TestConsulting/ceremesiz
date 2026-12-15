@@ -232,6 +232,26 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
       assert.equal((await deleteUpload(reader)).status, 404);
       assert.equal(db.prepare('SELECT id FROM freelancer_contract_workflow WHERE id=?').get(id), undefined);
     }
+    for (const type of ['framework', 'service']) {
+      const [template] = await (await fetch(origin + workspace + '/templates/' + type, { headers: reader })).json();
+      const route = workspace + '/records/' + employee.id + '/' + type;
+      const body = { version: template.version, values: Object.fromEntries(template.variables.map(key => [key, ''])), status: 'complete' };
+      const created = await post(route, body, reader);
+      assert.equal(created.status, 200);
+      const { id: wordId } = await created.json();
+      const upload = await fetch(origin + route + '/upload?' + new URLSearchParams({ name: 'Signiert.pdf', signedFor: wordId }), {
+        method: 'POST', headers: { ...reader, origin, 'Content-Type': 'application/pdf' }, body: pdfBytes,
+      });
+      assert.equal(upload.status, 201);
+      const { id: pdfId } = await upload.json();
+      const signature = '/documents/' + wordId + '/signature';
+      assert.equal((await updateWorkspace(signature, { pdfId: null })).status, 200);
+      assert.equal((await updateWorkspace(signature, { pdfId })).status, 200);
+      assert.equal((await post(route, { ...body, documentId: wordId, filename: 'Aktualisiert' }, reader)).status, 200);
+      const cards = (await listWorkspace()).documents;
+      assert.equal(cards.find(doc => doc.id === wordId).signedPdfId, pdfId);
+      assert.equal(cards.find(doc => doc.id === pdfId).status, 'signed');
+    }
     const bundled = (await (await fetch(origin + workspace + '/templates/service', { headers: reader })).json())[0];
     assert.ok(bundled.variables.includes('Leistungsschein_Nummer'));
     assert.ok(bundled.variables.includes('Freelancer_Vorname'));

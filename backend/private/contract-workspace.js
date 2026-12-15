@@ -259,8 +259,7 @@ function viewContractWorkspace(settings = false) {
     return '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) +
       (fromServices && !doc.uploaded ? docAction('plus', 'Neuen Leistungsschein aus diesem erstellen', doc) : '') +
       docAction('rename', doc.type === 'service' ? 'Leistungsschein bearbeiten' : 'Dateiname und Zeitraum bearbeiten', doc) +
-      (!doc.uploaded && /\.docx$/i.test(doc.filename) && (doc.type === 'project' || doc.status === 'draft')
-        ? docAction('edit', doc.type === 'project' ? 'Word-Fassung bearbeiten' : 'Entwurf bearbeiten', doc) : '') +
+      (!doc.uploaded && /\.docx$/i.test(doc.filename) ? docAction('edit', 'Word-Fassung bearbeiten', doc) : '') +
       (canDeleteDocument(doc) ? docAction('delete', doc.uploaded ? 'Hochgeladene Datei löschen' : 'Entwurf löschen', doc) : '') +
       docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>';
   }
@@ -276,14 +275,17 @@ function viewContractWorkspace(settings = false) {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">' +
       '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a></div></div>';
   }
+  const signatureBadge = '<span class="contract-status contract-status-static" data-state="signed">Signiert</span>';
+  function pairedFiles(doc, signedPdf) {
+    return '<div class="contract-file-pair">' + pairedFileRow(doc, 'DOCX') + pairedFileRow(signedPdf, 'PDF') + '</div>';
+  }
   function docCard(doc, movable = false) {
     const format = /\.pdf$/i.test(doc.filename) ? 'PDF' : 'DOCX';
     const signedPdf = doc.signedPdfId && documents.find(item => item.id === doc.signedPdfId);
     const period = doc.period?.start || doc.period?.end ? doc.period : signedPdf?.period;
-    const projectActions = doc.type !== 'project' ? '' : signedPdf ?
-      '<div class="contract-file-pair">' + pairedFileRow(doc, 'DOCX') + pairedFileRow(signedPdf, 'PDF') + '</div>' :
+    const fileActions = signedPdf ? pairedFiles(doc, signedPdf) :
       format === 'DOCX' ? '<div class="contract-actions">' + button('upload-signature', 'Signiertes PDF hinzufügen', doc.id) +
-      '<input hidden type="file" accept=".pdf" data-document-file="project" data-signed-for="' + esc(doc.id) + '"></div>' :
+      '<input hidden type="file" accept=".pdf" data-document-file="' + esc(doc.type) + '" data-signed-for="' + esc(doc.id) + '"></div>' :
       doc.uploaded ? '<div class="contract-actions">' + button('link-signature', 'Mit Vertrag verknüpfen', doc.id) + '</div>' : '';
     const date = esc(new Date(doc.created).toLocaleDateString('de-DE'));
     return '<article class="contract-doc' + (signedPdf ? ' contract-doc-paired' : '') + '" data-document-id="' + esc(doc.id) +
@@ -291,11 +293,11 @@ function viewContractWorkspace(settings = false) {
         '<span class="contract-file-icon" data-format="' + format + '" aria-label="' + format +
         '"><span aria-hidden="true">' + format + '</span></span>') +
       (movable ? docAction('move', 'Dokument verschieben (ziehen oder Pfeiltasten)', doc) : '') +
-      (signedPdf ? '<span class="contract-status contract-status-static" data-state="signed">Signiert</span>' : documentStatus(doc)) + '</div>' +
+      (signedPdf ? signatureBadge : documentStatus(doc)) + '</div>' +
       '<div class="contract-doc-info">' + (signedPdf ? '' : '<strong>' + esc(doc.filename) + '</strong><small>' +
       (doc.uploaded ? 'Hochgeladen · ' : '') + date + '</small>') +
       '<span class="contract-period" data-empty="' + !(period?.start || period?.end) + '">' + esc(periodLabel(period)) + '</span></div>' +
-      projectActions + (signedPdf ? '<div class="contract-doc-toolbar">' + button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) +
+      fileActions + (signedPdf ? '<div class="contract-doc-toolbar">' + button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) +
         docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>' : documentActions(doc)) + '</article>';
   }
 
@@ -313,10 +315,16 @@ function viewContractWorkspace(settings = false) {
       '<th scope="col">Zeitraum</th><th scope="col">Status</th><th scope="col">Aktionen</th></tr></thead><tbody>' +
       sorted.map(doc => '<tr><td class="contract-service-number">' + (doc.serviceNumber ? esc(doc.serviceNumber) : '–') +
         '</td><td>' + button('person', recordsById.get(doc.recordId).name, doc.recordId) +
-        '</td><td class="contract-service-filename"><strong>' + esc(doc.filename) + '</strong><small>' +
-        (doc.uploaded ? 'Hochgeladen · ' : '') + esc(new Date(doc.created).toLocaleDateString('de-DE')) +
-        '</small></td><td><span class="contract-period" data-empty="' + !(doc.period?.start || doc.period?.end) + '">' +
-        esc(periodLabel(doc.period)) + '</span></td><td>' + documentStatus(doc) + '</td><td>' + documentActions(doc, true) + '</td></tr>').join('') +
+        '</td><td class="contract-service-filename">' + (doc.signedPdf ? pairedFiles(doc, doc.signedPdf) :
+          '<strong>' + esc(doc.filename) + '</strong><small>' + (doc.uploaded ? 'Hochgeladen · ' : '') +
+          esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small>') +
+        '</td><td><span class="contract-period" data-empty="' + !(doc.period?.start || doc.period?.end) + '">' +
+        esc(periodLabel(doc.period)) + '</span></td><td>' + (doc.signedPdf ? signatureBadge : documentStatus(doc)) + '</td><td>' +
+        (doc.signedPdf ? '<div class="contract-doc-toolbar">' +
+          (!doc.uploaded ? docAction('plus', 'Neuen Leistungsschein aus diesem erstellen', doc) : '') +
+          button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) +
+          docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>' : documentActions(doc, true)) +
+        '</td></tr>').join('') +
       '</tbody></table></div>';
   }
 
@@ -353,14 +361,22 @@ function viewContractWorkspace(settings = false) {
     const byId = new Map(candidates.map(record => [record.id, record]));
     const matchesPerson = record => included(record.name) || included(record.email);
     const people = candidates.filter(matchesPerson);
-    const services = documents.filter(doc => {
+    const documentsById = new Map(documents.map(doc => [doc.id, doc]));
+    const allServices = documents.filter(doc => doc.type === 'service' && !doc.signedForId).map(doc => {
+      const signedPdf = documentsById.get(doc.signedPdfId);
+      return signedPdf ? { ...doc, signedPdf, status: 'signed',
+        serviceNumber: doc.serviceNumber || signedPdf.serviceNumber,
+        period: doc.period?.start || doc.period?.end ? doc.period : signedPdf.period } : doc;
+    });
+    const services = allServices.filter(doc => {
       const record = byId.get(doc.recordId);
-      return record && doc.type === 'service' && (!statusFilter || doc.status === statusFilter) &&
-        (matchesPerson(record) || included(doc.filename) || included(doc.serviceNumber));
+      return record && (!statusFilter || doc.status === statusFilter) &&
+        (matchesPerson(record) || included(doc.filename) || included(doc.serviceNumber) ||
+          Boolean(doc.signedPdf && included(doc.signedPdf.filename)));
     });
     const data = section === 'services' ? services : people;
     const documentsByRecord = new Map();
-    for (const doc of documents) {
+    for (const doc of allServices) {
       if (!documentsByRecord.has(doc.recordId)) documentsByRecord.set(doc.recordId, []);
       documentsByRecord.get(doc.recordId).push(doc);
     }
@@ -450,16 +466,16 @@ function viewContractWorkspace(settings = false) {
       content.querySelector('[data-preview-status]'));
   }
   function linkSignature(pdf) {
-    const choices = documents.filter(doc => doc.type === 'project' && doc.recordId === pdf.recordId &&
+    const choices = documents.filter(doc => doc.type === pdf.type && doc.recordId === pdf.recordId &&
       /\.docx$/i.test(doc.filename) && !doc.signedPdfId);
     scene('<div class="contract-actions">' + button('back-doc-details', 'Zurück') + '<h2>Signiertes PDF zuordnen</h2></div>' +
       '<p>' + esc(pdf.filename) + '</p>' + (choices.length ? '<form class="contract-document-details">' +
-        '<label>Word-Vertrag <select name="wordId" required>' + workspaceOptions({
+        '<label>Word-Dokument <select name="wordId" required>' + workspaceOptions({
           '': 'Vertrag auswählen', ...Object.fromEntries(choices.map(doc => [doc.id, doc.filename + ' · ' +
             periodLabel(doc.period) + ' · ' + new Date(doc.created).toLocaleString('de-DE')])),
         }, '') + '</select></label><p role="alert" data-link-error></p>' +
         '<button type="submit" class="btn primary">Dateien verknüpfen</button></form>' :
-        '<p>Für diese Akte gibt es keinen freien Word-Projekteinzelvertrag.</p>'));
+        '<p>Für diese Akte gibt es kein freies Word-Dokument dieses Typs.</p>'));
     const form = content.querySelector('form');
     if (!form) return;
     form.onsubmit = async event => {
@@ -478,7 +494,7 @@ function viewContractWorkspace(settings = false) {
     await load();
     if (control.isConnected) {
       redraw();
-      message.textContent = pdfId ? 'Signiertes PDF mit dem Word-Vertrag verknüpft.' : 'PDF wird wieder als eigene Karte angezeigt.';
+      message.textContent = pdfId ? 'Signiertes PDF mit dem Word-Dokument verknüpft.' : 'PDF wird wieder als eigene Karte angezeigt.';
     }
   }
   function editDocumentDetails(doc) {
@@ -521,7 +537,7 @@ function viewContractWorkspace(settings = false) {
     let active = templates.find(item => item.version === (selectedVersion ?? draft?.templateVersion))
       || templates.find(item => draft && item.variables.every(key => Object.hasOwn(draft.values, key)))
       || templates.find(item => item.version === 0) || templates[0];
-    const existingProject = type === 'project' && documents.find(doc => doc.id === draftId);
+    const existingDocument = documents.find(doc => doc.id === draftId);
     let timer;
     const reuseSources = documents.filter(doc => doc.type === type && !doc.signedForId &&
       (type === 'project' || type === 'service' || (doc.recordId === selectedRecord && !doc.uploaded)));
@@ -549,10 +565,10 @@ function viewContractWorkspace(settings = false) {
       '</div><div class="contract-editor"><section><p data-preview-status></p><iframe title="PDF-Live-Vorschau"></iframe></section>' +
       '<form>' + (settings ? '<h3>Standardwerte</h3>' : '<label>Dateiname <input name="filename" maxlength="120" required value="' +
         esc((documents.find(doc => doc.id === draftId)?.filename || workspaceTypes[type] + '.docx').replace(/\\.docx$/i, '')) + '"></label>') +
-      (existingProject?.signedPdfId ? '<p class="contract-field-hint">Änderungen werden in der Word-Fassung gespeichert. Die signierte PDF-Fassung bleibt wie eingereicht.</p>' : '') +
+      (existingDocument?.signedPdfId ? '<p class="contract-field-hint">Änderungen werden in der Word-Fassung gespeichert. Die signierte PDF-Fassung bleibt wie eingereicht.</p>' : '') +
       '<div data-fields></div><div class="contract-actions">' +
       (settings ? '<button class="btn" type="submit">Standardwerte speichern</button>' :
-        existingProject && existingProject.status !== 'draft' ?
+        existingDocument && existingDocument.status !== 'draft' ?
           '<button class="btn primary" type="submit" value="complete">Änderungen speichern</button>' :
           '<button class="btn" type="submit" value="draft">Entwurf speichern</button><button class="btn" type="submit" value="complete">Dokument erstellen</button>') +
       '</div></form></div>');
@@ -788,7 +804,7 @@ function viewContractWorkspace(settings = false) {
       ? (event.clientY - rect.top) / rect.height : (event.clientX - rect.left) / rect.width;
     if (relative < .25 || relative > .75) return;
     const pair = [dragCard, target].map(card => documents.find(doc => doc.id === card.dataset.documentId));
-    if (pair.some(doc => doc?.type !== 'project')) return;
+    if (!pair[0] || !pair[1] || pair[0].type !== pair[1].type) return;
     const word = pair.find(doc => /\.docx$/i.test(doc.filename) && !doc.signedPdfId);
     const pdf = pair.find(doc => /\.pdf$/i.test(doc.filename) && doc.uploaded && !doc.signedForId);
     if (word && pdf) return { word, pdf };
