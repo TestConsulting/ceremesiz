@@ -387,6 +387,12 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const descriptionParagraph = serviceXml.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)
       .find(paragraph => paragraph.includes('Fett &amp; sicher'));
     assert.match(descriptionParagraph, /<w:ind w:left="2710"\/>/);
+    const footer = new PizZip(Buffer.from(serviceBytes)).file('word/footer1.xml').asText();
+    const columns = [...footer.matchAll(/<w:tc>[\s\S]*?<\/w:tc>/g)].map(match => match[0]);
+    assert.equal(columns.length, 3);
+    assert.match(columns[0], /Rheinpromenade/);
+    assert.match(columns[1], /IBAN:.*BIC:/);
+    assert.match(columns[2], /Amtsgericht Düsseldorf.*Steuernummer:/);
     assert.match(serviceXml, /LS-2026-03/);
     assert.match(serviceXml, /Test Person/);
     assert.match(serviceXml, /<w:b w:val="1"\/><w:i w:val="0"\/><\/w:rPr><w:t xml:space="preserve">Fett &amp; sicher/);
