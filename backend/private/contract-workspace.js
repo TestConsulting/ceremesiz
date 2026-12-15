@@ -267,7 +267,7 @@ function viewContractWorkspace(settings = false) {
   function pairedFileRow(doc, format) {
     const isWord = format === 'DOCX';
     return '<div class="contract-file-row"><span class="contract-file-label" data-format="' + format + '">' + format +
-      '</span><span class="contract-file-name">' + esc(doc.filename) + '</span><div class="contract-file-actions">' +
+      '</span><span class="contract-file-name" title="' + esc(doc.filename) + '">' + esc(doc.filename) + '</span><div class="contract-file-actions">' +
       docAction('open', format + ' ansehen', doc) +
       docAction('rename', format + ' umbenennen', doc) +
       (isWord && !doc.uploaded ? docAction('edit', 'Word-Fassung bearbeiten', doc) : '') +
@@ -281,19 +281,21 @@ function viewContractWorkspace(settings = false) {
     const signedPdf = doc.signedPdfId && documents.find(item => item.id === doc.signedPdfId);
     const period = doc.period?.start || doc.period?.end ? doc.period : signedPdf?.period;
     const projectActions = doc.type !== 'project' ? '' : signedPdf ?
-      '<div class="contract-file-pair">' + pairedFileRow(doc, 'DOCX') + pairedFileRow(signedPdf, 'PDF') + '</div>' +
-      button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) :
+      '<div class="contract-file-pair">' + pairedFileRow(doc, 'DOCX') + pairedFileRow(signedPdf, 'PDF') + '</div>' :
       format === 'DOCX' ? '<div class="contract-actions">' + button('upload-signature', 'Signiertes PDF hinzufügen', doc.id) +
       '<input hidden type="file" accept=".pdf" data-document-file="project" data-signed-for="' + esc(doc.id) + '"></div>' :
       doc.uploaded ? '<div class="contract-actions">' + button('link-signature', 'Mit Vertrag verknüpfen', doc.id) + '</div>' : '';
-    return '<article class="contract-doc" data-document-id="' + esc(doc.id) + '"><div class="contract-doc-top"><span class="contract-file-icon" data-format="' + format +
-      '" aria-label="' + format + '"><span aria-hidden="true">' + format + '</span></span>' +
+    const date = esc(new Date(doc.created).toLocaleDateString('de-DE'));
+    return '<article class="contract-doc' + (signedPdf ? ' contract-doc-paired' : '') + '" data-document-id="' + esc(doc.id) +
+      '"><div class="contract-doc-top">' + (signedPdf ? '<small>' + date + '</small>' :
+        '<span class="contract-file-icon" data-format="' + format + '" aria-label="' + format +
+        '"><span aria-hidden="true">' + format + '</span></span>') +
       (movable ? docAction('move', 'Dokument verschieben (ziehen oder Pfeiltasten)', doc) : '') +
       (signedPdf ? '<span class="contract-status contract-status-static" data-state="signed">Signiert</span>' : documentStatus(doc)) + '</div>' +
-      '<div class="contract-doc-info">' + (signedPdf ? '' : '<strong>' + esc(doc.filename) + '</strong>') + '<small>' +
-      (doc.uploaded ? 'Hochgeladen · ' : '') + esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small>' +
+      '<div class="contract-doc-info">' + (signedPdf ? '' : '<strong>' + esc(doc.filename) + '</strong><small>' +
+      (doc.uploaded ? 'Hochgeladen · ' : '') + date + '</small>') +
       '<span class="contract-period" data-empty="' + !(period?.start || period?.end) + '">' + esc(periodLabel(period)) + '</span></div>' +
-      projectActions + (signedPdf ? '<div class="contract-doc-toolbar">' +
+      projectActions + (signedPdf ? '<div class="contract-doc-toolbar">' + button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) +
         docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>' : documentActions(doc)) + '</article>';
   }
 
