@@ -55,8 +55,10 @@
 .contract-workspace .contract-status select{width:auto;max-width:100%;font-size:.76rem;font-weight:700;color:inherit;background:transparent;border:0;border-radius:inherit;padding:.35rem .35rem .35rem 1.15rem;cursor:pointer}
 .contract-workspace .contract-status-static{width:max-content;padding:.35rem .7rem .35rem 1.15rem;font-size:.76rem;font-weight:700;white-space:nowrap}
 .contract-workspace .contract-file-pair{display:grid;gap:.35rem}
-.contract-workspace .contract-file-row{display:grid;grid-template-columns:2.55rem minmax(0,1fr) auto;align-items:center;gap:.5rem;width:100%;padding:.45rem;background:#f7faf8;border:1px solid #dfe9e3;border-radius:.45rem;color:inherit;text-decoration:none;text-align:left;font:inherit;font-size:.8rem;cursor:pointer}
-.contract-workspace .contract-file-row:hover{border-color:#087542}
+.contract-workspace .contract-file-row{display:grid;grid-template-columns:2.55rem minmax(0,1fr) auto;align-items:center;gap:.5rem;width:100%;padding:.45rem;background:#f7faf8;border:1px solid #dfe9e3;border-radius:.45rem;font-size:.8rem;box-sizing:border-box}
+.contract-workspace .contract-file-name{min-width:0;overflow-wrap:anywhere}
+.contract-workspace .contract-file-actions{display:grid;grid-template-columns:repeat(2,auto);gap:.15rem}
+.contract-workspace .contract-file-actions .contract-doc-action{display:grid;place-items:center;min-width:1.55rem;width:1.55rem;height:1.55rem;padding:.15rem;box-sizing:border-box;color:#23483a}
 .contract-workspace .contract-file-label{padding:.2rem .25rem;border-radius:.25rem;text-align:center;background:#edf4ff;color:#245bb1;font-size:.68rem;font-weight:750}
 .contract-workspace .contract-file-label[data-format=PDF]{background:#fdf0f2;color:#a93646}
 .contract-workspace .contract-status select option{background:#fff;color:#20312a}

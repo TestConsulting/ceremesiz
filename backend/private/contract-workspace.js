@@ -255,8 +255,8 @@ function viewContractWorkspace(settings = false) {
       esc(doc.id) + '">' + workspaceOptions(workspaceStatuses, doc.status) + '</select></label>';
   }
   const canDeleteDocument = doc => Boolean(doc && (doc.uploaded || doc.status === 'draft'));
-  function documentActions(doc, fromServices = false, signedPdf) {
-    return '<div class="contract-doc-toolbar">' + docAction('open', signedPdf ? 'Signiertes PDF ansehen' : 'Ansehen', signedPdf || doc) +
+  function documentActions(doc, fromServices = false) {
+    return '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) +
       (fromServices && !doc.uploaded ? docAction('plus', 'Neuen Leistungsschein aus diesem erstellen', doc) : '') +
       docAction('rename', doc.type === 'service' ? 'Leistungsschein bearbeiten' : 'Dateiname und Zeitraum bearbeiten', doc) +
       (!doc.uploaded && /\.docx$/i.test(doc.filename) && (doc.type === 'project' || doc.status === 'draft')
@@ -264,17 +264,24 @@ function viewContractWorkspace(settings = false) {
       (canDeleteDocument(doc) ? docAction('delete', doc.uploaded ? 'Hochgeladene Datei löschen' : 'Entwurf löschen', doc) : '') +
       docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>';
   }
+  function pairedFileRow(doc, format) {
+    const isWord = format === 'DOCX';
+    return '<div class="contract-file-row"><span class="contract-file-label" data-format="' + format + '">' + format +
+      '</span><span class="contract-file-name">' + esc(doc.filename) + '</span><div class="contract-file-actions">' +
+      docAction('open', format + ' ansehen', doc) +
+      docAction('rename', format + ' umbenennen', doc) +
+      (isWord && !doc.uploaded ? docAction('edit', 'Word-Fassung bearbeiten', doc) : '') +
+      '<a class="contract-doc-action" href="/api/freelancers/contract-history/' + encodeURIComponent(doc.id) +
+      '/download" download title="' + format + ' herunterladen" aria-label="' + format + ' herunterladen">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">' +
+      '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a></div></div>';
+  }
   function docCard(doc, movable = false) {
     const format = /\.pdf$/i.test(doc.filename) ? 'PDF' : 'DOCX';
     const signedPdf = doc.signedPdfId && documents.find(item => item.id === doc.signedPdfId);
     const period = doc.period?.start || doc.period?.end ? doc.period : signedPdf?.period;
     const projectActions = doc.type !== 'project' ? '' : signedPdf ?
-      '<div class="contract-file-pair"><a class="contract-file-row" href="/api/freelancers/contract-history/' +
-      encodeURIComponent(doc.id) + '/download" download><span class="contract-file-label" data-format="DOCX">DOCX</span>' +
-      '<span>' + esc(doc.filename) + '</span><span aria-hidden="true">↓</span></a>' +
-      '<button class="contract-file-row" type="button" data-action="open" data-value="' + esc(signedPdf.id) +
-      '"><span class="contract-file-label" data-format="PDF">PDF</span><span>' + esc(signedPdf.filename) +
-      '</span><span aria-hidden="true">↗</span></button></div>' +
+      '<div class="contract-file-pair">' + pairedFileRow(doc, 'DOCX') + pairedFileRow(signedPdf, 'PDF') + '</div>' +
       button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) :
       format === 'DOCX' ? '<div class="contract-actions">' + button('upload-signature', 'Signiertes PDF hinzufügen', doc.id) +
       '<input hidden type="file" accept=".pdf" data-document-file="project" data-signed-for="' + esc(doc.id) + '"></div>' :
@@ -286,7 +293,8 @@ function viewContractWorkspace(settings = false) {
       '<div class="contract-doc-info">' + (signedPdf ? '' : '<strong>' + esc(doc.filename) + '</strong>') + '<small>' +
       (doc.uploaded ? 'Hochgeladen · ' : '') + esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small>' +
       '<span class="contract-period" data-empty="' + !(period?.start || period?.end) + '">' + esc(periodLabel(period)) + '</span></div>' +
-      projectActions + documentActions(doc, false, signedPdf) + '</article>';
+      projectActions + (signedPdf ? '<div class="contract-doc-toolbar">' +
+        docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>' : documentActions(doc)) + '</article>';
   }
 
   function serviceTable(services, recordsById) {
