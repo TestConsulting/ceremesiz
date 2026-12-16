@@ -52,10 +52,12 @@ async function openInbox(page, account, step) {
       await applications.waitFor({ timeout:20000 });
     } catch (failure) {
       const visibleText = await page.locator('body').innerText({ timeout:1500 }).catch(() => '');
-      if (/ungültige (?:zugangsdaten|anmeldedaten)|passwort (?:ist )?(?:falsch|ungültig)|incorrect password|invalid credentials|anmeldung fehlgeschlagen|login fehlgeschlagen/i.test(visibleText)) {
-        step('Freelancermap hat die Anmeldung abgelehnt. Bitte den hinterlegten Zugang in der Vertriebskonfiguration prüfen.');
-      } else if (/sicherheitsüberprüfung|bestätigen sie, dass sie ein mensch sind|verify you are human|checking your browser|verifizierungscode|verification code|zwei-faktor-authentifizierung/i.test(visibleText)) {
+      if (/sicherheitsüberprüfung|kein roboter|bestätigen sie, dass sie ein mensch sind|verify you are human|checking your browser|verifizierungscode|verification code|zwei-faktor-authentifizierung/i.test(visibleText)) {
         step('Freelancermap verlangt eine Sicherheitsbestätigung. Der automatische Abruf wurde abgebrochen.');
+      } else if (/ungültige (?:zugangsdaten|anmeldedaten)|passwort (?:ist )?(?:falsch|ungültig)|incorrect password|invalid credentials/i.test(visibleText)) {
+        step('Freelancermap meldet ungültige Anmeldedaten für den hinterlegten Zugang.');
+      } else if (/anmeldung fehlgeschlagen|login fehlgeschlagen/i.test(visibleText)) {
+        step('Freelancermap meldet „Anmeldung fehlgeschlagen“, ohne einen Grund anzugeben.');
       } else if (await password.isVisible().catch(() => false)) {
         step('Freelancermap bleibt nach dem Absenden auf der Anmeldeseite. Die Anmeldung mit dem hinterlegten Zugang konnte nicht bestätigt werden.');
       }
