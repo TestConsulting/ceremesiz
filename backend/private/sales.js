@@ -285,18 +285,19 @@ async function viewSales(page) {
 
   async function recruitmentAdPayload(form) {
     const file = form.get('attachment');
-    const payload = { description: form.get('description') };
-    if (!file?.size) return payload;
+    return { description: form.get('description'), ...(file?.size ? await recruitingFilePayload(file) : {}) };
+  }
+
+  async function recruitingFilePayload(file) {
+    if (!file?.size) throw Error('Bitte eine Datei auswählen.');
     if (file.size > 10 * 1024 * 1024) throw Error('Datei darf maximal 10 MB groß sein.');
-    payload.name = file.name;
     const data = await new Promise((resolve,reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
       reader.onerror = () => reject(Error('Datei konnte nicht gelesen werden.'));
       reader.readAsDataURL(file);
     });
-    payload.content = data.split(',')[1];
-    return payload;
+    return { name:file.name, content:data.split(',')[1] };
   }
 
   const recruitingExamples = [
@@ -432,7 +433,7 @@ async function viewSales(page) {
     const route = '/recruiting-jobs/' + encodeURIComponent(job.id);
     const detail = await salesApi(route);
     if (!active()) return;
-    const unread = demo ? detail.candidates.filter(item => item.update).length : detail.unread;
+    const unread = detail.unread;
     body.innerHTML = '<div class="recruiting-detail-head"><button type="button" class="btn" id="recruit-back">Zurück zu den Jobs</button>' +
       '<span class="recruiting-unread" data-detail-unread' + (unread ? '' : ' hidden') + ' title="Ungelesene Änderungen">' +
       unread + '</span></div>' +
@@ -559,6 +560,50 @@ async function viewSales(page) {
     render();
   }
 
+  function openCandidateDocuments(route, item, control) {
+    const path = route + '/candidates/' + encodeURIComponent(item.id) + '/documents';
+    const dialog = document.createElement('dialog');
+    dialog.className = 'panel recruiting-delete-dialog';
+    dialog.setAttribute('aria-labelledby', 'recruiting-documents-title');
+    dialog.innerHTML = '<h2 id="recruiting-documents-title">Dokumente · ' + esc(item.name) + '</h2>' +
+      '<div data-files></div><form><label class="field">Lebenslauf hochladen (PDF oder DOCX, bis 10 MB)' +
+      '<input type="file" name="attachment" accept=".pdf,.docx" required></label>' +
+      '<p role="status" data-file-status></p><div class="actions">' +
+      '<button class="btn" type="button" data-close>Schließen</button>' +
+      '<button class="btn primary" type="submit">Hochladen</button></div></form>';
+    const files = dialog.querySelector('[data-files]');
+    function renderFiles() {
+      files.innerHTML = item.documents.length ? '<ul>' + item.documents.map(file => {
+        const url = '/api/sales' + path + '/' + encodeURIComponent(file.key);
+        return '<li>' + esc(file.name) + ' · ' + (/\.pdf$/i.test(file.name) ?
+          '<a href="' + url + '" target="_blank" rel="noopener">Ansehen</a> · ' : '') +
+          '<a href="' + url + '?download=1">Herunterladen</a></li>';
+      }).join('') + '</ul>' : '<p>Für diese Bewerbung sind noch keine Dokumente vorhanden.</p>';
+    }
+    renderFiles();
+    const form = dialog.querySelector('form');
+    const submitButton = form.querySelector('[type=submit]');
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const status = dialog.querySelector('[data-file-status]');
+      submitButton.disabled = true;
+      status.textContent = 'Datei wird hochgeladen …';
+      try {
+        const file = await salesApi(path, await recruitingFilePayload(new FormData(form).get('attachment')));
+        if (!item.documents.some(document => document.key === file.key)) item.documents.push(file);
+        control.parentElement.querySelector('[data-document-count]').textContent = item.documents.length;
+        form.reset();
+        renderFiles();
+        status.textContent = 'Datei gespeichert.';
+      } catch (error) { status.textContent = error.message; }
+      finally { submitButton.disabled = false; }
+    };
+    dialog.querySelector('[data-close]').onclick = () => dialog.close();
+    dialog.addEventListener('close', () => dialog.remove(), { once:true });
+    body.append(dialog);
+    dialog.showModal();
+  }
+
   async function recruitingDetail(id, title) {
     const route = '/recruiting-jobs/' + encodeURIComponent(id);
     const fileBase = '/api/sales' + route;
@@ -572,12 +617,12 @@ async function viewSales(page) {
     const showRowActions = fields.some(column => column.id === 'actions');
     if (!showRowActions && detail.candidates.some(item => item.update)) fields.push({ id:'actions', label:'Aktionen' });
     const rows = detail.candidates.map(item => {
-      const base = fileBase + '/candidates/' + encodeURIComponent(item.id) + '/documents/';
       const margin = typeof item.sale === 'number' && typeof item.remote === 'number'
         ? new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(item.sale - item.remote) : '–';
-      const documents = item.documents.length ? item.documents.map(file =>
-        '<a href="' + base + encodeURIComponent(file.key) + '" target="_blank" rel="noopener">' + esc(file.name) + '</a>').join('<br>') : '–';
       const icon = path => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="' + path + '"/></svg>';
+      const documents = demo ? '–' : '<div class="recruiting-row-actions"><button class="btn" type="button" ' +
+        'data-candidate-documents title="Bewerberdokumente" aria-label="Bewerberdokumente · ' + esc(item.name) + '">' +
+        icon('M3 19V5h7l2 3h9v11z') + '</button><span data-document-count>' + item.documents.length + '</span></div>';
       const acknowledge = item.update ? '<button type="button" class="btn recruiting-ack" data-seen>✓ Gesehen</button>' : '';
       const actions = '<div class="recruiting-row-actions">' + acknowledge +
         (showRowActions ? '<button class="btn" type="button" title="Speichern" aria-label="Speichern" data-save-row' +
@@ -639,6 +684,12 @@ async function viewSales(page) {
       });
     }
     if (demo) return;
+    for (const control of body.querySelectorAll('[data-candidate-documents]')) {
+      control.onclick = guard(() => {
+        const item = detail.candidates.find(candidate => candidate.id === control.closest('[data-candidate]').dataset.candidate);
+        openCandidateDocuments(route, item, control);
+      });
+    }
     submit('recruit-ad', async form => {
       await salesApi(route + '/advertisement', await recruitmentAdPayload(form));
       await recruitingDetail(id, title);

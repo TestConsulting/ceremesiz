@@ -63,8 +63,14 @@ test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tab
   assert.equal(jobs.list(1)[0].unread, 0);
   assert.equal(original.next, 'Nachricht prüfen');
   assert.deepEqual((await jobs.document(1, id, '4711', original.documents[0].key)).bytes, cv);
+  const attachment = { name:'Ergänzung.docx', bytes:word('Zusätzlicher Lebenslauf') };
+  await assert.rejects(jobs.uploadDocument(2, id, '4711', attachment), { status:404 });
+  const manual = await jobs.uploadDocument(1, id, '4711', attachment);
+  assert.deepEqual(await jobs.uploadDocument(1, id, '4711', attachment), manual);
+  assert.deepEqual(await jobs.document(1, id, '4711', manual.key), attachment);
   jobs.editCandidate(1, id, '4711', { remote: '98,50', feedback: 'Geprüft' });
   await run();
+  assert.equal(jobs.detail(1, id).candidates[0].documents.length, 2);
   assert.equal(sent.length, 1);
   assert.match(sent[0], /Vor-Ort-Stundensatz.*Verfügbarkeit/);
   assert.doesNotMatch(sent[0], /Remote-Stundensatz|Budget/);

@@ -47,16 +47,22 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     const analysis = await advertisementRequirements(advertisement.description, advertisement.attachment);
     res.status(201).json(recruiting.create(req.user.id, body, { ...advertisement, ...analysis }));
   });
-  function recruitingFile(res, file) {
+  function recruitingFile(res, file, download = false) {
     const pdf = /\.pdf$/i.test(file.name);
-    if (!pdf) res.attachment(file.name);
+    if (!pdf || download) res.attachment(file.name);
+    res.set('X-Content-Type-Options', 'nosniff');
     res.type(pdf ? PDF : WORD).send(file.bytes);
   }
   router.get('/recruiting-jobs/:id', (req, res) => res.json(recruiting.detail(req.user.id, req.params.id)));
   router.get('/recruiting-jobs/:id/advertisement', (req, res) => recruitingFile(res, recruiting.ad(req.user.id, req.params.id)));
   router.get('/recruiting-jobs/:id/candidates/:key/documents/:file', async (req, res) => {
     const { id, key, file } = req.params;
-    recruitingFile(res, await recruiting.document(req.user.id, id, key, file));
+    recruitingFile(res, await recruiting.document(req.user.id, id, key, file), req.query.download === '1');
+  });
+  router.post('/recruiting-jobs/:id/candidates/:key/documents', ...write, async (req, res) => {
+    const { attachment } = parseRecruitingAd(req.body || {});
+    requireValue(attachment, 'Bitte einen Lebenslauf als PDF oder DOCX hochladen.');
+    res.status(201).json(await recruiting.uploadDocument(req.user.id, req.params.id, req.params.key, attachment));
   });
   function parseRecruitingAd({ description = '', name, content }) {
     requireValue(typeof description === 'string' && description.length <= 100000, 'Ausschreibung auf 100.000 Zeichen begrenzen.');

@@ -187,6 +187,31 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     upsert.run(id, key, encode({ ...item, manual }));
   }
 
+  async function readCv(name, bytes) {
+    try {
+      const text = /\.pdf$/i.test(name) ? (await require('../fibu/pdf').extract(bytes)).text : require('./word-text')(bytes);
+      return text.slice(0, 40000);
+    } catch { return ''; }
+  }
+
+  const storeDocument = db.transaction((job, item, file, text, manual) => {
+    const key = digest(item.id + file.name + digest(file.bytes)).slice(0, 12);
+    item.documents ||= {};
+    item.files ||= {};
+    db.prepare('INSERT OR IGNORE INTO sales_recruiting_documents VALUES(?,?,?,?)').run(job, item.id, key, file.bytes);
+    item.documents[key] = { name:file.name, manual };
+    item.files[file.name] = text;
+    upsert.run(job, item.id, encode(item));
+    return { key, name:file.name };
+  });
+
+  async function uploadDocument(owner, id, key, file) {
+    candidateFor(owner, id, key);
+    const text = await readCv(file.name, file.bytes);
+    if (owned(owner, id).started) throw error('Bitte warte, bis der laufende Job beendet ist.', 409);
+    return storeDocument(id, candidateFor(owner, id, key), file, text, true);
+  }
+
   async function document(owner, id, key, fileKey) {
     const item = candidateFor(owner, id, key);
     const file = Object.hasOwn(item.documents || {}, fileKey) ? item.documents[fileKey] : null;
@@ -223,15 +248,13 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     item.documents ||= {};
     const history = application.messages.join('\n');
     for (const file of application.files) {
-      if (Object.values(item.documents).some(entry => entry.name === file.name)) continue;
-      const bytes = await file.download();
-      const pdf = /\.pdf$/i.test(file.name);
-      const text = pdf ? (await require('../fibu/pdf').extract(bytes)).text : require('./word-text')(bytes);
-      const fileKey = digest(application.id + file.name + digest(bytes)).slice(0, 12);
-      db.prepare('INSERT OR IGNORE INTO sales_recruiting_documents VALUES(?,?,?,?)').run(row.id, item.id, fileKey, bytes);
-      item.documents[fileKey] = { name: file.name };
-      item.files[file.name] = text.slice(0, 40000);
-      upsert.run(row.id, item.id, encode(item));
+      if (Object.values(item.documents).some(entry => entry.name === file.name && !entry.manual)) continue;
+      try {
+        const bytes = await file.download();
+        storeDocument(row.id, item, { name:file.name, bytes }, await readCv(file.name, bytes), false);
+      } catch {
+        issues.push('Bewerbung ' + item.id + ': Ein Anhang konnte nicht heruntergeladen werden.');
+      }
     }
     const cv = Object.values(item.files).join('\n');
     const { remote, onsite, available } = extractDetails(cv + '\n' + history);
@@ -333,5 +356,5 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     if (ids.some(id => !byId.has(id))) throw error('Unbekannte Spalte.');
     return configure(owner, ids.map(id => byId.get(id)));
   }
-  return { list, create, schedule, detail, updateAd, ad, editCandidate, document, editJob, markSeen, archive, getColumns, configure, reorder };
+  return { list, create, schedule, detail, updateAd, ad, editCandidate, document, uploadDocument, editJob, markSeen, archive, getColumns, configure, reorder };
 };
