@@ -27,7 +27,7 @@ async function viewSales(page) {
   }
   const title={employees:'Master Templates',projects:'Projekte/Freigaben',settings:'Vertriebskonfig',recruiting:'Freelancer','recruiting-config':'freelancermap-Konfig'}[page];
   main.innerHTML=head('tc','Vertrieb',title)+'<div id="sales-error" role="alert"></div><div id="sales-body" class="sales-body"></div>'+
-    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table textarea[data-candidate-field=reason]{min-width:27rem;min-height:5rem;field-sizing:content;resize:vertical;line-height:1.55}.recruiting-table tr[data-update]{background:#fff4d9}.recruiting-table tr[data-update]:hover{background:#ffedc3}.recruiting-job-head{display:flex;align-items:flex-start;gap:.55rem}.recruiting-job-head h3{flex:1}.recruiting-edit{min-width:2.1rem;padding:.2rem .4rem}.recruiting-unread{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .25rem;border-radius:999px;background:#066449;color:#fff;font-size:.75rem;font-weight:700}.recruiting-unread[hidden]{display:none}.recruiting-row-actions{display:inline-flex;gap:.3rem;white-space:nowrap}.recruiting-row-actions .btn{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0}.recruiting-row-actions svg{width:1rem;height:1rem}.recruiting-update{display:block;color:#765100;font-weight:650;font-size:.78rem;margin-bottom:.3rem}.recruiting-row-actions .recruiting-ack{width:auto;padding:0 .45rem;font-size:.75rem;white-space:nowrap}.recruiting-detail-head{display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem}.recruiting-column-handle{cursor:grab;align-self:center}.recruiting-column-row[data-drop]{outline:2px solid #087542;border-radius:.35rem}.recruiting-communication{color:#765100;font-weight:650;white-space:nowrap}.recruiting-column-row{display:grid;grid-template-columns:auto minmax(8rem,1fr) minmax(12rem,2fr) auto auto;gap:.55rem;align-items:end;border-bottom:1px solid var(--line);padding:.6rem 0}@media(max-width:720px){.recruiting-column-row{grid-template-columns:1fr}}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
+    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table textarea[data-candidate-field=reason]{min-width:27rem;min-height:5rem;field-sizing:content;resize:vertical;line-height:1.55}.recruiting-table tr[data-update]{background:#fff4d9}.recruiting-table tr[data-update]:hover{background:#ffedc3}.recruiting-job-head{display:flex;align-items:flex-start;gap:.55rem}.recruiting-job-head h3{flex:1}.recruiting-edit{min-width:2.1rem;padding:.2rem .4rem}.recruiting-delete{display:grid;place-items:center;width:2.25rem;height:2.25rem;color:#a52a32}.recruiting-delete svg{width:1.15rem;height:1.15rem}.recruiting-delete:hover{background:#fce8e9;border-color:#dcacb0}.recruiting-delete-dialog{max-width:min(28rem,calc(100vw - 2rem));padding:1.3rem;border:1px solid var(--line);border-radius:12px}.recruiting-delete-dialog::backdrop{background:rgba(15,27,34,.55)}.recruiting-delete-dialog .actions{justify-content:flex-end;gap:.45rem}.recruiting-delete-dialog .recruiting-confirm-delete{background:#a52a32;color:#fff;border-color:#a52a32}.recruiting-unread{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .25rem;border-radius:999px;background:#066449;color:#fff;font-size:.75rem;font-weight:700}.recruiting-unread[hidden]{display:none}.recruiting-row-actions{display:inline-flex;gap:.3rem;white-space:nowrap}.recruiting-row-actions .btn{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0}.recruiting-row-actions svg{width:1rem;height:1rem}.recruiting-update{display:block;color:#765100;font-weight:650;font-size:.78rem;margin-bottom:.3rem}.recruiting-row-actions .recruiting-ack{width:auto;padding:0 .45rem;font-size:.75rem;white-space:nowrap}.recruiting-detail-head{display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem}.recruiting-column-handle{cursor:grab;align-self:center}.recruiting-column-row[data-drop]{outline:2px solid #087542;border-radius:.35rem}.recruiting-communication{color:#765100;font-weight:650;white-space:nowrap}.recruiting-column-row{display:grid;grid-template-columns:auto minmax(8rem,1fr) minmax(12rem,2fr) auto auto;gap:.55rem;align-items:end;border-bottom:1px solid var(--line);padding:.6rem 0}@media(max-width:720px){.recruiting-column-row{grid-template-columns:1fr}}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
   const body=main.querySelector('#sales-body'), error=main.querySelector('#sales-error');
   const active=()=>curRoute===route && body.isConnected;
   const guard=fn=>async e=>{
@@ -355,8 +355,10 @@ async function viewSales(page) {
           job.unread + ' neue oder aktualisierte Bewerbungen">' + job.unread + '</span>' : '') +
         (job.demo ? '' : '<button type="button" class="btn recruiting-edit" data-edit-recruit="' + esc(job.id) +
           '" aria-label="Job bearbeiten" title="Job bearbeiten">✎</button>') +
-        '<button type="button" class="btn recruiting-edit" data-archive-recruit="' + esc(job.id) +
-        '" aria-label="Job entfernen" title="Job entfernen">🗑</button>' + '</div><p><strong>' +
+        '<button type="button" class="btn recruiting-edit recruiting-delete" data-archive-recruit="' + esc(job.id) +
+        '" aria-label="Job entfernen" title="Job entfernen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/></svg></button>' + '</div><p><strong>' +
         esc(job.status) + '</strong> · ' + job.count + ' Bewerbungen</p><p>Intervall ' + job.interval + ' Minuten' +
         (job.last ? ' · Letzter Lauf ' + esc(new Date(job.last).toLocaleString('de-DE')) : '') +
         (job.next ? ' · Nächster Lauf ' + esc(new Date(job.next).toLocaleString('de-DE')) : '') + '</p>' +
@@ -385,7 +387,7 @@ async function viewSales(page) {
     for (const remove of body.querySelectorAll('[data-archive-recruit]')) {
       remove.onclick = guard(async () => {
         const job = jobs.find(item => item.id === remove.dataset.archiveRecruit);
-        if (!window.confirm('„' + job.name + '“ aus der Jobliste entfernen?')) return;
+        if (!await confirmRecruitingRemoval(job)) return;
         remove.disabled = true;
         try {
           if (job.demo) localStorage.setItem(demoArchiveKey, JSON.stringify([...archivedExamples(), job.id]));
@@ -403,6 +405,27 @@ async function viewSales(page) {
         } finally { control.disabled = false; }
       });
     }
+  }
+
+  async function confirmRecruitingRemoval(job) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'panel recruiting-delete-dialog';
+    dialog.setAttribute('aria-labelledby','recruiting-remove-title');
+    dialog.setAttribute('aria-describedby','recruiting-remove-description');
+    dialog.innerHTML = '<h2 id="recruiting-remove-title">Job entfernen?</h2>' +
+      '<p id="recruiting-remove-description"><strong>' + esc(job.name) + '</strong> wird aus der Jobliste entfernt.' +
+      (job.demo ? '' : ' Der Zeitplan wird deaktiviert und die Bewerbungen werden archiviert.') + '</p>' +
+      '<form method="dialog"><div class="actions"><button type="submit" class="btn" value="cancel" autofocus>Abbrechen</button>' +
+      '<button type="submit" class="btn recruiting-confirm-delete" value="remove">Job entfernen</button></div></form>';
+    body.append(dialog);
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => {
+        const confirmed = dialog.returnValue === 'remove';
+        dialog.remove();
+        resolve(confirmed);
+      }, { once:true });
+      dialog.showModal();
+    });
   }
 
   async function editRecruitingJob(job) {
