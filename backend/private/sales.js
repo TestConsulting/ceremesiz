@@ -243,6 +243,11 @@ async function viewSales(page) {
             (account.configured?'<p class="muted">Passwort leer lassen, um das gespeicherte Passwort zu behalten.</p>':'')+
             '<button class="btn primary" type="submit">Zugang speichern</button><p role="status" data-credential-saved hidden></p></form>':
             '<p>'+(BOOT.salesEditor?'Der Schlüssel für die verschlüsselte Speicherung fehlt.':'Zugänge können von berechtigten Konten bearbeitet werden.')+'</p>')+
+          (key==='freelancermap' && BOOT.salesApprover && credentialStorageReady && account.configured ?
+            '<button type="button" class="btn" id="sales-reveal-password" title="Gespeichertes Passwort anzeigen" ' +
+            'aria-label="Gespeichertes Passwort anzeigen"><svg aria-hidden="true" width="18" height="18" ' +
+            'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" style="vertical-align:middle">' +
+            '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button> ' : '') +
           (key==='freelancermap' && BOOT.salesEditor && account.configured ?
             salesButton('Login testen','id="sales-login-check"') + '<section id="sales-login-trace" aria-label="Login-Protokoll" hidden>' +
             '<ol></ol><p role="status"></p></section>' : '') +
@@ -263,6 +268,53 @@ async function viewSales(page) {
         }
       });
     }
+    bind('sales-reveal-password', () => {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'panel recruiting-delete-dialog';
+      dialog.setAttribute('aria-labelledby','sales-reveal-title');
+      dialog.innerHTML = '<h2 id="sales-reveal-title">Freelancermap-Passwort anzeigen</h2>' +
+        '<form><label class="field">Dein Holding-Passwort<input type="password" name="holdingPassword" ' +
+        'autocomplete="current-password" required autofocus></label><p role="status"></p>' +
+        '<div class="actions"><button class="btn" type="button" data-close>Schließen</button>' +
+        '<button class="btn primary" type="submit">Bestätigen</button></div></form>' +
+        '<div data-revealed hidden><label class="field">Gespeichertes Freelancermap-Passwort' +
+        '<input type="text" autocomplete="off" readonly></label><button class="btn" type="button" data-hide>Ausblenden</button></div>';
+      const form = dialog.querySelector('form');
+      const status = form.querySelector('[role=status]');
+      const output = dialog.querySelector('[data-revealed]');
+      let hideTimer;
+      dialog.querySelector('[data-close]').onclick = () => dialog.close();
+      dialog.querySelector('[data-hide]').onclick = () => dialog.close();
+      dialog.addEventListener('close', () => {
+        clearTimeout(hideTimer);
+        output.querySelector('input').value = '';
+        form.reset();
+        dialog.remove();
+      }, { once:true });
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const submitButton = form.querySelector('[type=submit]');
+        submitButton.disabled = true;
+        status.textContent = '';
+        try {
+          const { password } = await salesApi('/sources/freelancermap/reveal-password', {
+            holdingPassword:new FormData(form).get('holdingPassword'), version:credentials.freelancermap.version,
+          });
+          if (!active() || !dialog.open || !dialog.isConnected) return;
+          form.reset();
+          output.querySelector('input').value = password;
+          form.remove();
+          output.hidden = false;
+          dialog.querySelector('[data-hide]').focus();
+          hideTimer = setTimeout(() => dialog.close(), 20000);
+        } catch (failure) {
+          form.reset();
+          status.textContent = failure.message;
+        } finally { submitButton.disabled = false; }
+      };
+      body.append(dialog);
+      dialog.showModal();
+    });
     bind('sales-login-check', async () => {
       const button = body.querySelector('#sales-login-check');
       const trace = body.querySelector('#sales-login-trace');

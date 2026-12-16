@@ -79,6 +79,14 @@ test('Angemeldete Konten teilen sich Vertrieb und Aufgabenboard', async () => {
     assert.deepEqual(freshVault.get('sales','freelancermap'),{
       username:changedAccess.username.trim(),password:changedAccess.password,version:3,
     });
+    const revealPath = '/api/sales/sources/freelancermap/reveal-password';
+    assert.equal((await post(revealPath,{holdingPassword:password,version:3},false)).status,403);
+    assert.equal((await post(revealPath,{holdingPassword:'Falsches Passwort',version:3})).status,403);
+    assert.equal((await post(revealPath,{holdingPassword:password,version:2})).status,409);
+    const revealed = await post(revealPath,{holdingPassword:password,version:3});
+    assert.equal(revealed.status,200);
+    assert.equal(revealed.headers.get('cache-control'),'no-store');
+    assert.deepEqual(await revealed.json(),{password:changedAccess.password,version:3});
     const checkPath = '/api/sales/sources/freelancermap/login-check';
     assert.equal((await post(checkPath,{},false)).status,403);
     const portal = require('../src/sales/freelancermap');

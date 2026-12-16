@@ -1,4 +1,6 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit').default;
+const { verifyCredentials } = require('../users');
 const { requireAuthApi } = require('../middleware/auth');
 const { requireCsrf, requireSameOriginJson } = require('../middleware/csrf');
 
@@ -141,6 +143,27 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     }
     res.json({ configured:true, username:stored.username, version:stored.version });
   });
+  const portalRevealLimit = rateLimit({
+    windowMs:15 * 60 * 1000, limit:5, keyGenerator:req => String(req.user.id),
+    standardHeaders:'draft-8', legacyHeaders:false, skipSuccessfulRequests:true,
+    message:{ error:'Zu viele Bestätigungsversuche. Bitte warte 15 Minuten.' },
+  });
+  router.post('/sources/freelancermap/reveal-password', ...write, portalRevealLimit, async (req, res) => {
+    if (!req.salesAccess.approve) return res.status(403).json({ error:'Passwortanzeige erfordert die Vertriebsfreigabe.' });
+    const { holdingPassword, version } = req.body || {};
+    requireValue(typeof holdingPassword === 'string' && holdingPassword.length > 0 &&
+      Number.isSafeInteger(version) && version > 0, 'Holding-Passwort und aktuelle Zugangsversion erforderlich.');
+    const user = await verifyCredentials(req.user.email, holdingPassword);
+    if (!user || user.id !== req.user.id || user.session_version !== req.session.sessionVersion) {
+      return res.status(403).json({ error:'Holding-Passwort konnte nicht bestätigt werden.' });
+    }
+    const account = vault.get(accessScope, 'freelancermap');
+    if (!account || account.version !== version) {
+      return res.status(409).json({ error:'Der Portalzugang wurde geändert. Bitte lade die Vertriebskonfiguration neu.' });
+    }
+    res.json({ password:account.password, version:account.version });
+  });
+
   let loginCheckRunning = false;
   router.post('/sources/freelancermap/login-check', ...write, async (req, res) => {
     if (loginCheckRunning) return res.status(409).json({ error:'Ein Freelancermap-Login-Test läuft bereits.' });
