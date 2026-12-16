@@ -23,8 +23,22 @@ async function dismiss(page, name) {
 async function openInbox(page, account, step, report = () => {}) {
   step('Freelancermap-Postfach konnte vom Server nicht geladen werden.');
   await page.goto(inbox, { waitUntil: 'domcontentloaded' });
-  await dismiss(page, 'Nur notwendige Cookies');
   report('Freelancermap wurde geöffnet.');
+  step('Der Cookie-Dialog von Freelancermap konnte nicht bestätigt werden.');
+  const requiredCookies = page.locator('#onetrust-reject-all-handler:visible').or(
+    page.getByRole('button', { name:/^(?:Nur (?:unbedingt )?(?:notwendige|erforderliche) Cookies|Alle ablehnen)$/i })
+      .filter({ visible:true })).first();
+  const cookieBanner = await requiredCookies.waitFor({ timeout:3500 }).then(() => true, error => {
+    if (error?.name !== 'TimeoutError') throw error;
+    return false;
+  });
+  if (cookieBanner) {
+    await requiredCookies.click();
+    await requiredCookies.waitFor({ state:'hidden' });
+    report('Nur notwendige Cookies wurden bestätigt.');
+  } else {
+    report('Kein Cookie-Banner zur Bestätigung angezeigt.');
+  }
   const login = page.getByRole('button', { name: 'Anmelden', exact: true }).filter({ visible:true }).first();
   const password = page.locator('input[type=password]:visible').first();
   const applications = page.getByRole('button', { name: /Eingegangene Bewerbungen/ }).filter({ visible:true }).first();
