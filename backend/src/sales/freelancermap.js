@@ -39,14 +39,28 @@ async function openInbox(page, account, step) {
     await password.fill(account.password);
     const loginPath = new URL(page.url()).pathname;
     step('Nach der Freelancermap-Anmeldung wurde die Bewerbungsliste nicht angezeigt. Zugangsdaten und mögliche Sicherheitsabfragen prüfen.');
-    await password.press('Enter');
-    if (loginPath === '/login') {
-      await page.waitForURL(url => url.origin === origin && url.pathname !== '/login', { timeout:20000 });
-      if (new URL(page.url()).pathname !== new URL(inbox).pathname) {
-        await page.goto(inbox, { waitUntil:'domcontentloaded' });
+    const submit = page.locator('form').filter({ has:password }).getByRole('button', { name:'Anmelden', exact:true });
+    try {
+      if (await submit.count() === 1) await submit.click();
+      else await password.press('Enter');
+      if (loginPath === '/login') {
+        await page.waitForURL(url => url.origin === origin && url.pathname !== '/login', { timeout:20000 });
+        if (new URL(page.url()).pathname !== new URL(inbox).pathname) {
+          await page.goto(inbox, { waitUntil:'domcontentloaded' });
+        }
       }
+      await applications.waitFor({ timeout:20000 });
+    } catch (failure) {
+      const visibleText = await page.locator('body').innerText({ timeout:1500 }).catch(() => '');
+      if (/ungültige (?:zugangsdaten|anmeldedaten)|passwort (?:ist )?(?:falsch|ungültig)|incorrect password|invalid credentials|anmeldung fehlgeschlagen|login fehlgeschlagen/i.test(visibleText)) {
+        step('Freelancermap hat die Anmeldung abgelehnt. Bitte den hinterlegten Zugang in der Vertriebskonfiguration prüfen.');
+      } else if (/sicherheitsüberprüfung|bestätigen sie, dass sie ein mensch sind|verify you are human|checking your browser|verifizierungscode|verification code|zwei-faktor-authentifizierung/i.test(visibleText)) {
+        step('Freelancermap verlangt eine Sicherheitsbestätigung. Der automatische Abruf wurde abgebrochen.');
+      } else if (await password.isVisible().catch(() => false)) {
+        step('Freelancermap bleibt nach dem Absenden auf der Anmeldeseite. Die Anmeldung mit dem hinterlegten Zugang konnte nicht bestätigt werden.');
+      }
+      throw failure;
     }
-    await applications.waitFor({ timeout:20000 });
   }
   step('Die eingegangenen Bewerbungen konnten im Freelancermap-Postfach nicht geöffnet werden.');
   await applications.click();
