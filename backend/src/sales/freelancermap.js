@@ -23,21 +23,30 @@ async function openInbox(page, account, step) {
   step('Freelancermap-Postfach konnte vom Server nicht geladen werden.');
   await page.goto(inbox, { waitUntil: 'domcontentloaded' });
   await dismiss(page, 'Nur notwendige Cookies');
-  const login = page.getByRole('button', { name: 'Anmelden', exact: true }).first();
-  const applications = page.getByRole('button', { name: /Eingegangene Bewerbungen/ }).first();
+  const login = page.getByRole('button', { name: 'Anmelden', exact: true }).filter({ visible:true }).first();
+  const password = page.locator('input[type=password]:visible').first();
+  const applications = page.getByRole('button', { name: /Eingegangene Bewerbungen/ }).filter({ visible:true }).first();
   step('Im Freelancermap-Postfach wurde weder der Login noch die Bewerbungsliste gefunden.');
-  await login.or(applications).first().waitFor({ state: 'visible' });
-  if (await login.isVisible()) {
+  await password.or(login).or(applications).first().waitFor({ state:'visible' });
+  if (!await applications.isVisible()) {
     step('Das Freelancermap-Anmeldeformular konnte nicht geöffnet oder ausgefüllt werden.');
-    await login.click();
-    const password = page.locator('input[type=password]:visible').first();
+    if (!await password.isVisible()) await login.click();
     await password.waitFor();
     if (new URL(page.url()).origin !== origin) throw Error('Freelancermap meldet ein unerwartetes Anmeldeziel.');
-    await page.locator('input[type=email]:visible, input[autocomplete=username]:visible, input[name=email]:visible, input[name=username]:visible').first().fill(account.username);
+    const username = page.locator('input#login:visible, input[name=login]:visible, input[type=email]:visible, ' +
+      'input[autocomplete=username]:visible, input[name=email]:visible, input[name=username]:visible').first();
+    await username.fill(account.username);
     await password.fill(account.password);
-    await password.press('Enter');
+    const loginPath = new URL(page.url()).pathname;
     step('Nach der Freelancermap-Anmeldung wurde die Bewerbungsliste nicht angezeigt. Zugangsdaten und mögliche Sicherheitsabfragen prüfen.');
-    await applications.waitFor({ timeout: 20000 });
+    await password.press('Enter');
+    if (loginPath === '/login') {
+      await page.waitForURL(url => url.origin === origin && url.pathname !== '/login', { timeout:20000 });
+      if (new URL(page.url()).pathname !== new URL(inbox).pathname) {
+        await page.goto(inbox, { waitUntil:'domcontentloaded' });
+      }
+    }
+    await applications.waitFor({ timeout:20000 });
   }
   step('Die eingegangenen Bewerbungen konnten im Freelancermap-Postfach nicht geöffnet werden.');
   await applications.click();
