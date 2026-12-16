@@ -372,12 +372,36 @@ async function viewSales(page) {
         salesField('Jobname','name','text','',true) + salesField('freelancermap-Projektlink','project','url','',true) +
         salesField('Intervall in Minuten (mindestens 15)','interval','number','60',true) +
         '<fieldset><legend>Stellenausschreibung</legend>' + recruitmentAdFields('') + '</fieldset>' +
+        '<div id="recruit-create-feedback" hidden></div>' +
         '<button class="btn primary" type="submit">Job speichern</button></form>') + '</div>';
     body.querySelector('#recruit-refresh').onclick = guard(showRecruiting);
+    body.querySelector('#recruit-create [name=project]').oninput = () => {
+      body.querySelector('#recruit-create-feedback').hidden = true;
+    };
     submit('recruit-create', async fields => {
       const { attachment, ...job } = Object.fromEntries(fields);
-      const created = await salesApi('/recruiting-jobs', { ...job, ...await recruitmentAdPayload(fields) });
-      await recruitingDetail(created.id, job.name);
+      const feedback = body.querySelector('#recruit-create-feedback');
+      feedback.hidden = true;
+      const advertisement = await recruitmentAdPayload(fields);
+      const created = await salesApi('/recruiting-jobs', { ...job, ...advertisement });
+      if (!feedback.isConnected || !active()) return;
+      if (!created.existing) return recruitingDetail(created.id, job.name);
+      feedback.innerHTML = '<p role="status">Für diesen Projektlink gibt es bereits den Job <strong>' + esc(created.name) +
+        '</strong>. Du kannst ihn öffnen oder die eingegebene Ausschreibung dort speichern.</p>' +
+        '<div class="actions">' + salesButton('Vorhandenen Job öffnen','data-open-existing') +
+        (advertisement.description.trim() || advertisement.content ?
+          salesButton('Ausschreibung im vorhandenen Job aktualisieren','data-update-existing') : '') + '</div>';
+      feedback.hidden = false;
+      feedback.querySelector('[data-open-existing]').onclick = guard(() => recruitingDetail(created.id, created.name));
+      const update = feedback.querySelector('[data-update-existing]');
+      if (update) update.onclick = guard(async () => {
+        update.disabled = true;
+        try {
+          const current = new FormData(feedback.closest('form'));
+          await salesApi('/recruiting-jobs/' + encodeURIComponent(created.id) + '/advertisement', await recruitmentAdPayload(current));
+          if (active() && feedback.isConnected) await recruitingDetail(created.id, created.name);
+        } finally { update.disabled = false; }
+      });
     });
     for (const link of body.querySelectorAll('[data-open-recruit]')) {
       link.onclick = guard(() => recruitingDetail(link.dataset.openRecruit, jobs.find(job => job.id === link.dataset.openRecruit).name));

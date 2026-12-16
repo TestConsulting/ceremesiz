@@ -32,6 +32,9 @@ test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tab
   const { id } = jobs.create(1, {
     name: 'DBA', project: 'https://www.freelancermap.de/projekt/dba', interval: 60,
   }, { description: 'Originalanzeige', attachment: { name: 'Original.docx', bytes: cv } });
+  assert.deepEqual(jobs.create(1, { name:'Duplikat', project:'https://www.freelancermap.de/projekt/dba/?tracking=1', interval:60 },
+    { description:'Andere Anzeige' }), { id, name:'DBA', existing:true });
+  assert.equal(jobs.list(1).length, 1);
   assert.equal(jobs.detail(1, id).description, 'Originalanzeige');
   assert.deepEqual(jobs.ad(1, id).bytes, cv);
   assert.throws(() => jobs.schedule(2, id, 'run'), { status: 404 });

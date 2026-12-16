@@ -66,7 +66,8 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     if (!name || !project || !Number.isInteger(interval) || interval < 15 || interval > 10080) {
       throw error('Name, freelancermap-Projektlink und Intervall ab 15 Minuten prüfen.');
     }
-    if (all.all(owner).some(row => { const job = parse(row); return !job.archived && job.project === project; })) throw error('Für dieses Projekt existiert bereits ein Job.', 409);
+    const existing = all.all(owner).find(row => { const job = parse(row); return !job.archived && job.project === project; });
+    if (existing) return { id:existing.id, name:parse(existing).name, existing:true };
     const id = randomUUID();
     const job = { name, project, interval, requirements, description: advertisement?.description || '',
       attachmentReadable: advertisement?.attachmentReadable, status: 'Bereit' };

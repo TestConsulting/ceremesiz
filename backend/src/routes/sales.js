@@ -45,7 +45,8 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     const body = req.body || {};
     const advertisement = parseRecruitingAd(body);
     const analysis = await advertisementRequirements(advertisement.description, advertisement.attachment);
-    res.status(201).json(recruiting.create(req.user.id, body, { ...advertisement, ...analysis }));
+    const result = recruiting.create(req.user.id, body, { ...advertisement, ...analysis });
+    res.status(result.existing ? 200 : 201).json(result);
   });
   function recruitingFile(res, file, download = false) {
     const pdf = /\.pdf$/i.test(file.name);
