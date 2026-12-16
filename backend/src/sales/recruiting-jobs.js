@@ -50,7 +50,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
   let running = false;
 
   function list(owner) {
-    return all.all(owner).map(row => {
+    return all.all(owner).filter(row => !parse(row).archived).map(row => {
       const job = parse(row);
       return { id: row.id, name: job.name, project: job.project, interval: job.interval,
         next: row.next, status: job.status, last: job.last, count: candidates.all(row.id).map(parse).filter(item => !item.removed).length,
@@ -66,7 +66,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     if (!name || !project || !Number.isInteger(interval) || interval < 15 || interval > 10080) {
       throw error('Name, freelancermap-Projektlink und Intervall ab 15 Minuten prüfen.');
     }
-    if (all.all(owner).some(row => parse(row).project === project)) throw error('Für dieses Projekt existiert bereits ein Job.', 409);
+    if (all.all(owner).some(row => { const job = parse(row); return !job.archived && job.project === project; })) throw error('Für dieses Projekt existiert bereits ein Job.', 409);
     const id = randomUUID();
     const job = { name, project, interval, requirements, description: advertisement?.description || '',
       attachmentReadable: advertisement?.attachmentReadable, status: 'Bereit' };
@@ -79,7 +79,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
 
   function owned(owner, id) {
     const row = get.get(id, owner);
-    if (!row) throw error('Job nicht gefunden.', 404);
+    if (!row || parse(row).archived) throw error('Job nicht gefunden.', 404);
     return row;
   }
 
@@ -88,23 +88,31 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     const job = parse(row);
     const ad = db.prepare('SELECT name FROM sales_recruiting_ads WHERE job=?').get(id);
     const changes = updates(id);
-    const byCandidate = new Map(changes.map(change => [change.candidate, change.kind]));
+    const byCandidate = new Map(changes.map(change => [change.candidate, change]));
     return { description: job.description || '', attachment: ad?.name,
-      columns: getColumns(owner), hiddenColumns: job.hiddenColumns || [], cursor: changes.at(-1)?.seq || 0,
+      columns: getColumns(owner), hiddenColumns: job.hiddenColumns || [], unread: changes.length,
       requirements: job.requirements || [], attachmentReadable: job.attachmentReadable,
       candidates: candidates.all(id).map(parse).filter(item => !item.removed).map(item => {
-        const { id, name, remote, onsite, available, fit, reason, next, signal, documents, manual, extra } = item;
-        return { id, name, remote, onsite, available, fit, reason, next, signal, ...extra, ...manual, update: byCandidate.get(id),
+        const { id, name, remote, onsite, available, fit, reason, next, signal, documents, manual, extra, communication } = item;
+        const update = byCandidate.get(id);
+        return { id, name, remote, onsite, available, fit, reason, next, signal, ...extra, ...manual,
+          communication: communication ?? (next === 'Nachricht prüfen'), update: update?.kind, updateSeq: update?.seq,
           documents: Object.entries(documents || {}).map(([key, file]) => ({ key, name: file.name })) };
       }) };
   }
 
-  function markSeen(owner, id, cursor) {
+  function markSeen(owner, id, candidateId, seq) {
     owned(owner, id);
-    if (!Number.isSafeInteger(cursor) || cursor < 0) throw error('Ungültiger Stand.');
-    const newest = db.prepare('SELECT MAX(seq) AS seq FROM sales_recruiting_updates WHERE job=?').get(id).seq || 0;
-    db.prepare('INSERT INTO sales_recruiting_seen VALUES(?,?) ON CONFLICT(job) DO UPDATE SET seq=MAX(seq,excluded.seq)')
-      .run(id, Math.min(cursor, newest));
+    if (!Number.isSafeInteger(seq) || seq < 1) throw error('Ungültiger Stand.');
+    const removed = db.prepare('DELETE FROM sales_recruiting_updates WHERE job=? AND candidate=? AND seq=?')
+      .run(id, candidateId, seq).changes;
+    return { unread: updates(id).length, acknowledged: removed === 1 };
+  }
+
+  function archive(owner, id) {
+    const row = owned(owner, id);
+    if (row.started) throw error('Bitte warte, bis der laufende Job beendet ist.', 409);
+    save.run(encode({ ...parse(row), enabled: false, archived: true }), null, null, id);
   }
 
   function editJob(owner, id, body) {
@@ -123,7 +131,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     if (project !== job.project && (row.next != null || candidates.all(id).length)) {
       throw error('Für ein anderes Projekt bitte einen neuen Job anlegen.', 409);
     }
-    if (all.all(owner).some(other => other.id !== id && parse(other).project === project)) {
+    if (all.all(owner).some(other => other.id !== id && !parse(other).archived && parse(other).project === project)) {
       throw error('Für dieses Projekt existiert bereits ein Job.', 409);
     }
     Object.assign(job, { name, project, interval, hiddenColumns: [...new Set(hiddenColumns)] });
@@ -164,7 +172,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       return;
     }
     const manual = { ...item.manual };
-    const editable = getColumns(owner).map(column => column.id).filter(field => !['margin','documents','actions'].includes(field));
+    const editable = getColumns(owner).map(column => column.id).filter(field => !['margin','documents','communication','actions'].includes(field));
     for (const field of editable) {
       if (!Object.hasOwn(values, field)) continue;
       const value = values[field];
@@ -191,8 +199,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
   }
 
   function schedule(owner, id, action) {
-    const row = get.get(id, owner);
-    if (!row) throw error('Job nicht gefunden.', 404);
+    const row = owned(owner, id);
     const job = parse(row);
     if (action === 'pause') {
       job.enabled = false;
@@ -235,7 +242,8 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     item.extra = { ...item.extra, ...Object.fromEntries(Object.entries(extraFields).filter(([field]) => field.startsWith('custom-'))) };
     const missing = Object.keys(questions).filter(key => !(item.manual?.[key] ?? item[key]));
     const unsent = missing.filter(key => !item.asked.includes(key));
-    const review = /budget|preisrahmen|obergrenze|\?/i.test(application.messages.at(-1) || '');
+    const review = /budget|preisrahmen|obergrenze|\?|können sie mir|bitte um (auskunft|informationen)/i.test(application.messages.at(-1) || '');
+    item.communication = review;
     const evidence = (cv + '\n' + history).toLocaleLowerCase('de');
     const matches = job.requirements.filter(requirement => evidence.includes(requirement.toLocaleLowerCase('de')));
     item.fit = job.requirements.length && evidence.trim() ? Math.max(1, Math.round(10 * matches.length / job.requirements.length)) : '';
@@ -246,7 +254,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     if (review || !cv) issues.push('Bewerbung ' + item.id + ': ' + (review ? 'Nachricht prüfen.' : 'Kein auswertbarer Lebenslauf.'));
     item.messageDigest = digest(history);
     const signature = value => encode([value.name, value.remote, value.onsite, value.available, value.fit, value.reason,
-      value.next, value.signal, value.extra || {}, Object.keys(value.documents || {}), value.messageDigest]);
+      value.next, value.signal, value.communication ?? (value.next === 'Nachricht prüfen'), value.extra || {}, Object.keys(value.documents || {}), value.messageDigest]);
     db.transaction(() => {
       upsert.run(row.id, item.id, encode(item));
       if (!before || signature(before) !== signature(item)) {
@@ -314,5 +322,14 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     if (!saved) throw error('Ungültige Spaltenkonfiguration. Bewerber muss sichtbar bleiben.');
     return saved;
   }
-  return { list, create, schedule, detail, updateAd, ad, editCandidate, document, editJob, markSeen, getColumns, configure };
+  function reorder(owner, ids) {
+    const current = getColumns(owner);
+    if (!Array.isArray(ids) || ids.length !== current.length || new Set(ids).size !== current.length) {
+      throw error('Spaltenkonfiguration wurde geändert. Bitte neu laden.', 409);
+    }
+    const byId = new Map(current.map(column => [column.id, column]));
+    if (ids.some(id => !byId.has(id))) throw error('Unbekannte Spalte.');
+    return configure(owner, ids.map(id => byId.get(id)));
+  }
+  return { list, create, schedule, detail, updateAd, ad, editCandidate, document, editJob, markSeen, archive, getColumns, configure, reorder };
 };

@@ -2,14 +2,20 @@ const defaults = [
   ['name','Bewerber'], ['remote','Remote €/h'], ['onsite','Vor Ort €/h'], ['available','Verfügbarkeit'],
   ['cost','TC Einkauf'], ['sale','Verkauf'], ['feedback','Feedback Taner'], ['meeting','Gespräch geführt?'],
   ['next','Nächster Schritt'], ['signal','Ampel'], ['fit','Fit (1–10)'], ['reason','Bewertung / Begründung'],
-  ['margin','Marge €/h'], ['documents','Dokumente'], ['actions','Aktionen'],
+  ['margin','Marge €/h'], ['documents','Dokumente'], ['communication','Kommunikation'], ['actions','Aktionen'],
 ].map(([id, label]) => ({ id, label, hint: '', enabled: true }));
 
 const builtin = new Set(defaults.map(column => column.id));
 const sourceFields = new Set(['remote', 'onsite', 'available']);
 
 function columns(store, owner) {
-  return JSON.parse(store.prepare('SELECT payload FROM sales_recruiting_columns WHERE owner=?').get(owner)?.payload || JSON.stringify(defaults));
+  const saved = store.prepare('SELECT payload FROM sales_recruiting_columns WHERE owner=?').get(owner);
+  if (!saved) return defaults;
+  const entries = JSON.parse(saved.payload);
+  if (entries.some(column => column.id === 'communication')) return entries;
+  const communication = defaults.find(column => column.id === 'communication');
+  const index = entries.findIndex(column => column.id === 'actions');
+  return index < 0 ? [...entries, communication] : [...entries.slice(0, index), communication, ...entries.slice(index)];
 }
 
 function saveColumns(store, owner, entries) {

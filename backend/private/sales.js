@@ -27,7 +27,7 @@ async function viewSales(page) {
   }
   const title={employees:'Master Templates',projects:'Projekte/Freigaben',settings:'Vertriebskonfig',recruiting:'Freelancer','recruiting-config':'freelancermap-Konfig'}[page];
   main.innerHTML=head('tc','Vertrieb',title)+'<div id="sales-error" role="alert"></div><div id="sales-body" class="sales-body"></div>'+
-    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table textarea[data-candidate-field=reason]{min-width:27rem;min-height:5rem;field-sizing:content;resize:vertical;line-height:1.55}.recruiting-table tr[data-update]{background:#fff4d9}.recruiting-table tr[data-update]:hover{background:#ffedc3}.recruiting-job-head{display:flex;align-items:flex-start;gap:.55rem}.recruiting-job-head h3{flex:1}.recruiting-edit{min-width:2.1rem;padding:.2rem .4rem}.recruiting-unread{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .25rem;border-radius:999px;background:#066449;color:#fff;font-size:.75rem;font-weight:700}.recruiting-row-actions{display:inline-flex;gap:.3rem;white-space:nowrap}.recruiting-row-actions .btn{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0}.recruiting-row-actions svg{width:1rem;height:1rem}.recruiting-update{display:block;color:#765100;font-weight:650;font-size:.78rem;margin-bottom:.3rem}.recruiting-column-row{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(12rem,2fr) auto auto;gap:.55rem;align-items:end;border-bottom:1px solid var(--line);padding:.6rem 0}@media(max-width:720px){.recruiting-column-row{grid-template-columns:1fr}}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
+    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table textarea[data-candidate-field=reason]{min-width:27rem;min-height:5rem;field-sizing:content;resize:vertical;line-height:1.55}.recruiting-table tr[data-update]{background:#fff4d9}.recruiting-table tr[data-update]:hover{background:#ffedc3}.recruiting-job-head{display:flex;align-items:flex-start;gap:.55rem}.recruiting-job-head h3{flex:1}.recruiting-edit{min-width:2.1rem;padding:.2rem .4rem}.recruiting-unread{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .25rem;border-radius:999px;background:#066449;color:#fff;font-size:.75rem;font-weight:700}.recruiting-unread[hidden]{display:none}.recruiting-row-actions{display:inline-flex;gap:.3rem;white-space:nowrap}.recruiting-row-actions .btn{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0}.recruiting-row-actions svg{width:1rem;height:1rem}.recruiting-update{display:block;color:#765100;font-weight:650;font-size:.78rem;margin-bottom:.3rem}.recruiting-ack{margin-bottom:.35rem;padding:.15rem .4rem;font-size:.75rem;white-space:nowrap}.recruiting-detail-head{display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem}.recruiting-column-handle{cursor:grab;align-self:center}.recruiting-column-row[data-drop]{outline:2px solid #087542;border-radius:.35rem}.recruiting-communication{color:#765100;font-weight:650;white-space:nowrap}.recruiting-column-row{display:grid;grid-template-columns:auto minmax(8rem,1fr) minmax(12rem,2fr) auto auto;gap:.55rem;align-items:end;border-bottom:1px solid var(--line);padding:.6rem 0}@media(max-width:720px){.recruiting-column-row{grid-template-columns:1fr}}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
   const body=main.querySelector('#sales-body'), error=main.querySelector('#sales-error');
   const active=()=>curRoute===route && body.isConnected;
   const guard=fn=>async e=>{
@@ -308,7 +308,7 @@ async function viewSales(page) {
         { id:'dba-1', name:'Mara Beispiel', update:'new', remote:95, onsite:110, available:'Ab 01.02.2027', cost:95, sale:115,
           feedback:'Relevante Db2-Projekte', meeting:'Ja', next:'Fachgespräch vereinbaren', signal:'Grün', fit:10,
           reason:'Db2 LUW, PostgreSQL, Backup und Performance-Tuning im Projektprofil belegt.', documents:[] },
-        { id:'dba-2', name:'Leon Muster', update:'updated', remote:88, cost:88, sale:108, available:'Offen',
+        { id:'dba-2', name:'Leon Muster', update:'updated', communication:true, remote:88, cost:88, sale:108, available:'Offen',
           meeting:'Nein', next:'Vor-Ort-Satz und Verfügbarkeit klären', signal:'Gelb', fit:8,
           reason:'PostgreSQL, Backup und Performance-Tuning belegt. Db2 LUW offen.', documents:[] },
         { id:'dba-3', name:'Nora Testmann', remote:104, onsite:122, available:'Ab 15.02.2027', meeting:'Nein',
@@ -348,7 +348,9 @@ async function viewSales(page) {
         (job.unread ? '<span class="recruiting-unread" title="' + job.unread + ' neue oder aktualisierte Bewerbungen" aria-label="' +
           job.unread + ' neue oder aktualisierte Bewerbungen">' + job.unread + '</span>' : '') +
         (job.demo ? '' : '<button type="button" class="btn recruiting-edit" data-edit-recruit="' + esc(job.id) +
-          '" aria-label="Job bearbeiten" title="Job bearbeiten">✎</button>') + '</div><p><strong>' +
+          '" aria-label="Job bearbeiten" title="Job bearbeiten">✎</button>' +
+          '<button type="button" class="btn recruiting-edit" data-archive-recruit="' + esc(job.id) +
+          '" aria-label="Job entfernen" title="Job entfernen">🗑</button>') + '</div><p><strong>' +
         esc(job.status) + '</strong> · ' + job.count + ' Bewerbungen</p><p>Intervall ' + job.interval + ' Minuten' +
         (job.last ? ' · Letzter Lauf ' + esc(new Date(job.last).toLocaleString('de-DE')) : '') +
         (job.next ? ' · Nächster Lauf ' + esc(new Date(job.next).toLocaleString('de-DE')) : '') + '</p>' +
@@ -374,6 +376,17 @@ async function viewSales(page) {
     for (const edit of body.querySelectorAll('[data-edit-recruit]')) {
       edit.onclick = guard(() => editRecruitingJob(jobs.find(job => job.id === edit.dataset.editRecruit)));
     }
+    for (const remove of body.querySelectorAll('[data-archive-recruit]')) {
+      remove.onclick = guard(async () => {
+        const job = jobs.find(item => item.id === remove.dataset.archiveRecruit);
+        if (!window.confirm('„' + job.name + '“ aus der Jobliste entfernen? Der Scheduler wird deaktiviert.')) return;
+        remove.disabled = true;
+        try {
+          await salesApi('/recruiting-jobs/' + encodeURIComponent(job.id) + '/archive', {});
+          await showRecruiting();
+        } finally { remove.disabled = false; }
+      });
+    }
     for (const control of body.querySelectorAll('[data-job-action]')) {
       control.onclick = guard(async () => {
         control.disabled = true;
@@ -389,7 +402,10 @@ async function viewSales(page) {
     const route = '/recruiting-jobs/' + encodeURIComponent(job.id);
     const detail = await salesApi(route);
     if (!active()) return;
-    body.innerHTML = '<button type="button" class="btn" id="recruit-back">Zurück zu den Jobs</button>' +
+    const unread = demo ? detail.candidates.filter(item => item.update).length : detail.unread;
+    body.innerHTML = '<div class="recruiting-detail-head"><button type="button" class="btn" id="recruit-back">Zurück zu den Jobs</button>' +
+      '<span class="recruiting-unread" data-detail-unread' + (unread ? '' : ' hidden') + ' title="Ungelesene Änderungen">' +
+      unread + '</span></div>' +
       panel('Job bearbeiten', '<form id="recruit-edit-form">' +
         salesField('Jobname','name','text',job.name,true) + salesField('freelancermap-Projektlink','project','url',job.project,true) +
         salesField('Intervall in Minuten','interval','number',job.interval,true) +
@@ -409,12 +425,15 @@ async function viewSales(page) {
   async function showRecruitingConfig() {
     const entries = await salesApi('/recruiting-jobs/columns');
     if (!active()) return;
+    let savedIds = entries.map(column => column.id);
     function render() {
       body.innerHTML = '<a class="btn" href="#vertrieb-freelancer">Zurück zu den Jobs</a>' +
         panel('Bewerberspalten', '<p>Hinweise werden beim nächsten Abruf als Feldbezeichnungen ausgewertet. ' +
           'Beim Auslesen von Stundensätzen, Verfügbarkeit und Zusatzspalten zählen alternative Bezeichnungen, beispielsweise <strong>Einsatzbeginn | Verfügbar ab</strong>.</p>' +
           '<form id="recruit-columns"><div data-column-list>' + entries.map(column =>
           '<div class="recruiting-column-row" data-column="' + esc(column.id) + '">' +
+          '<button class="btn recruiting-column-handle" type="button" draggable="true" aria-keyshortcuts="ArrowUp ArrowDown" ' +
+          'aria-label="' + esc(column.label) + ' verschieben" title="Ziehen oder Pfeiltasten verwenden">⠿</button>' +
           salesField('Spaltenname','label','text',column.label,true) +
           salesField('Hinweis zum Auslesen','hint','text',column.hint) +
           '<label><input type="checkbox" name="enabled"' + (column.enabled ? ' checked' : '') +
@@ -428,6 +447,62 @@ async function viewSales(page) {
           enabled:row.querySelector('[name=enabled]').checked,
         }));
       }
+      const list = body.querySelector('[data-column-list]');
+      let dragged;
+      let moving = false;
+      async function move(row, target, after) {
+        if (moving || target === row) return;
+        moving = true;
+        const before = [...list.children];
+        target.insertAdjacentElement(after ? 'afterend' : 'beforebegin', row);
+        try {
+          const ids = read().map(column => column.id).filter(id => savedIds.includes(id));
+          if (ids.length === savedIds.length) {
+            await salesApi('/recruiting-jobs/columns/order', { ids });
+            savedIds = ids;
+          }
+        } catch (failure) {
+          list.append(...before);
+          throw failure;
+        } finally { moving = false; }
+      }
+      list.ondragstart = event => {
+        const handle = event.target.closest('.recruiting-column-handle');
+        if (!handle || moving) { event.preventDefault(); return; }
+        dragged = handle.closest('[data-column]');
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', dragged.dataset.column);
+      };
+      list.ondragover = event => {
+        const target = event.target.closest('[data-column]');
+        if (!dragged || !target || target === dragged) return;
+        event.preventDefault();
+        list.querySelector('[data-drop]')?.removeAttribute('data-drop');
+        target.setAttribute('data-drop','');
+      };
+      list.ondrop = event => {
+        const target = event.target.closest('[data-column]');
+        const row = dragged;
+        dragged = null;
+        list.querySelector('[data-drop]')?.removeAttribute('data-drop');
+        if (!row || !target) return;
+        event.preventDefault();
+        const rect = target.getBoundingClientRect();
+        void guard(() => move(row,target,event.clientY > rect.top + rect.height / 2))();
+      };
+      list.ondragend = () => {
+        dragged = null;
+        list.querySelector('[data-drop]')?.removeAttribute('data-drop');
+      };
+      list.onkeydown = event => {
+        const handle = event.target.closest('.recruiting-column-handle');
+        if (!handle || !['ArrowUp','ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        const row = handle.closest('[data-column]');
+        const after = event.key === 'ArrowDown';
+        const target = after ? row.nextElementSibling : row.previousElementSibling;
+        if (target) void guard(async () => { await move(row,target,after); handle.focus(); })();
+      };
       body.querySelector('#recruit-add-column').onclick = guard(() => {
         if(entries.length >= 35) throw Error('Maximal 35 Spalten sind möglich.');
         entries.splice(0,entries.length,...read());
@@ -446,6 +521,7 @@ async function viewSales(page) {
       submit('recruit-columns', async () => {
         const saved = await salesApi('/recruiting-jobs/columns',{columns: read()});
         entries.splice(0,entries.length,...saved);
+        savedIds = saved.map(column => column.id);
         render();
         body.querySelector('h2').insertAdjacentHTML('afterend','<p role="status">Konfiguration gespeichert.</p>');
       });
@@ -478,17 +554,27 @@ async function viewSales(page) {
         fields.map(({id:field,label}) => {
           if (field === 'margin') return '<td>' + margin + '</td>';
           if (field === 'documents') return '<td>' + documents + '</td>';
+          if (field === 'communication') {
+            if (!item.communication) return '<td>–</td>';
+            return '<td class="recruiting-communication">' + (demo ? 'Antwort erforderlich' :
+              '<a href="https://www.freelancermap.de/app/pobox/main?id=' + encodeURIComponent(item.id) +
+              '" target="_blank" rel="noopener">Antwort erforderlich ↗</a>') + '</td>';
+          }
           if (field === 'actions') return '<td>' + actions + '</td>';
           const attrs = ' aria-label="' + esc(label + ' · ' + item.name) + '" data-candidate-field="' + field + '"' +
             (demo ? ' readonly' : '');
           const value = esc(String(item[field] ?? ''));
           const update = field === 'name' && item.update ? '<span class="recruiting-update">' +
-            (item.update === 'new' ? 'Neu' : 'Aktualisiert') + '</span>' : '';
+            (item.update === 'new' ? 'Neu' : 'Aktualisiert') + '</span>' +
+            '<button type="button" class="btn recruiting-ack" data-seen>✓ Gesehen</button>' : '';
           return '<td>' + update + (field === 'reason' ? '<textarea' + attrs + ' rows="3" maxlength="2000">' +
             value + '</textarea>' : '<input' + attrs + ' value="' + value + '" maxlength="500">') + '</td>';
         }).join('') + '</tr>';
     }).join('');
-    body.innerHTML = '<button type="button" class="btn" id="recruit-back">Zurück zu den Jobs</button>' +
+    const unread = demo ? detail.candidates.filter(item => item.update).length : detail.unread;
+    body.innerHTML = '<div class="recruiting-detail-head"><button type="button" class="btn" id="recruit-back">Zurück zu den Jobs</button>' +
+      '<span class="recruiting-unread" data-detail-unread' + (unread ? '' : ' hidden') + ' title="Ungelesene Änderungen">' +
+      unread + '</span></div>' +
       (demo ? panel(title + ' · Stellenausschreibung', '<p class="muted">Testjob · Fiktive Bewerbungen</p><p>' +
         esc(detail.description) + '</p><h3>Erkannte fachliche Kriterien</h3>' + criteria) :
       panel(title + ' · Stellenausschreibung', '<form id="recruit-ad">' +
@@ -500,8 +586,26 @@ async function viewSales(page) {
         fields.map(({label}) => '<th scope="col">' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' +
         rows + '</tbody></table></div>' : '<p>Der Job hat noch keine Bewerbungen übernommen.</p>');
     body.querySelector('#recruit-back').onclick = guard(showRecruiting);
+    for (const control of body.querySelectorAll('[data-seen]')) {
+      control.onclick = guard(async () => {
+        const row = control.closest('[data-candidate]');
+        const item = detail.candidates.find(candidate => candidate.id === row.dataset.candidate);
+        control.disabled = true;
+        try {
+          const badge = body.querySelector('[data-detail-unread]');
+          const result = demo ? { acknowledged:true, unread:Number(badge.textContent) - 1 } :
+            await salesApi(route + '/candidates/' + encodeURIComponent(item.id) + '/seen',{seq:item.updateSeq});
+          badge.textContent = result.unread;
+          badge.hidden = !result.unread;
+          if (!result.acknowledged) throw Error('Für diese Bewerbung gibt es neuere Änderungen. Bitte den Job erneut öffnen.');
+          if (demo) delete item.update;
+          row.removeAttribute('data-update');
+          row.querySelector('.recruiting-update')?.remove();
+          control.remove();
+        } finally { control.disabled = false; }
+      });
+    }
     if (demo) return;
-    if (detail.cursor) void salesApi(route + '/seen',{cursor:detail.cursor}).catch(() => {});
     submit('recruit-ad', async form => {
       await salesApi(route + '/advertisement', await recruitmentAdPayload(form));
       await recruitingDetail(id, title);
