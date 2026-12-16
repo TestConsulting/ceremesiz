@@ -19,13 +19,16 @@ async function dismiss(page, name) {
   if (await button.isVisible()) await button.click();
 }
 
-async function openInbox(page, account) {
+async function openInbox(page, account, step) {
+  step('Freelancermap-Postfach konnte vom Server nicht geladen werden.');
   await page.goto(inbox, { waitUntil: 'domcontentloaded' });
   await dismiss(page, 'Nur notwendige Cookies');
   const login = page.getByRole('button', { name: 'Anmelden', exact: true }).first();
   const applications = page.getByRole('button', { name: /Eingegangene Bewerbungen/ }).first();
+  step('Im Freelancermap-Postfach wurde weder der Login noch die Bewerbungsliste gefunden.');
   await login.or(applications).first().waitFor({ state: 'visible' });
   if (await login.isVisible()) {
+    step('Das Freelancermap-Anmeldeformular konnte nicht geöffnet oder ausgefüllt werden.');
     await login.click();
     const password = page.locator('input[type=password]:visible').first();
     await password.waitFor();
@@ -33,31 +36,39 @@ async function openInbox(page, account) {
     await page.locator('input[type=email]:visible, input[autocomplete=username]:visible, input[name=email]:visible, input[name=username]:visible').first().fill(account.username);
     await password.fill(account.password);
     await password.press('Enter');
+    step('Nach der Freelancermap-Anmeldung wurde die Bewerbungsliste nicht angezeigt. Zugangsdaten und mögliche Sicherheitsabfragen prüfen.');
     await applications.waitFor({ timeout: 20000 });
   }
+  step('Die eingegangenen Bewerbungen konnten im Freelancermap-Postfach nicht geöffnet werden.');
   await applications.click();
   await page.getByRole('textbox', { name: /Suche nach Namen, Betreff/ }).waitFor();
 }
 
 async function visitApplications(job, account, processApplication) {
-  const proxy = await require('../fibu/portal-proxy').portalProxy('freelancermap', { domains: ['freelancermap.de'] });
+  let proxy;
   let browser;
+  let failureMessage = 'Die Netzwerkverbindung für den Freelancermap-Abruf konnte nicht vorbereitet werden.';
+  const step = message => { failureMessage = message; };
   try {
+    proxy = await require('../fibu/portal-proxy').portalProxy('freelancermap', { domains: ['freelancermap.de'] });
+    step('Der Serverbrowser für Freelancermap konnte nicht gestartet oder eingerichtet werden.');
     browser = await chromium.launch({ timeout: 20000, chromiumSandbox: true, proxy: { server: proxy.url, bypass: '<-loopback>' } });
     const context = await browser.newContext({ locale: 'de-DE', acceptDownloads: true, serviceWorkers: 'block' });
     await context.routeWebSocket('**/*', socket => socket.close());
     const page = await context.newPage();
     page.setDefaultTimeout(9000);
     page.on('dialog', dialog => dialog.dismiss().catch(() => {}));
-    await openInbox(page, account);
+    await openInbox(page, account, step);
     const previews = page.locator('.pobox-message-preview:visible');
     const header = page.locator('.pobox-message-header:visible');
     const search = page.getByRole('textbox', { name: /Suche nach Namen, Betreff/ });
+    step('Die Freelancermap-Projektseite konnte nicht geöffnet oder der Projekttitel nicht gelesen werden.');
     const project = await context.newPage();
     await project.goto(job.project, { waitUntil: 'domcontentloaded', timeout: 20000 });
     const title = await project.locator('h1:visible').first().innerText({ timeout: 10000 });
     await project.close();
     if (!title.trim()) throw Error('Projekttitel konnte nicht ermittelt werden.');
+    step('Die Bewerbungen zum hinterlegten Projekt konnten im Freelancermap-Postfach nicht vollständig gelesen werden.');
     await search.fill(title.trim());
     const matching = previews.filter({ has: page.locator('.headline').getByText(title.trim(), { exact: true }) });
     await matching.first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
@@ -132,9 +143,11 @@ async function visitApplications(job, account, processApplication) {
       if (!grew) return complete();
     }
     throw Error('Die Bewerbungsliste konnte in diesem Lauf nicht vollständig gelesen werden.');
+  } catch (cause) {
+    throw Object.assign(new Error(failureMessage, { cause }), { status: 422 });
   } finally {
     try { await browser?.close(); }
-    finally { await proxy.close(); }
+    finally { await proxy?.close(); }
   }
 }
 
