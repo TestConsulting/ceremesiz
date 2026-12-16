@@ -3,6 +3,13 @@ const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
 const { word } = require('../src/sales/documents');
 const createJobs = require('../src/sales/recruiting-jobs');
+const { advertisementRequirements } = require('../src/sales/recruiting-requirements');
+
+test('Anforderungen werden aus E-Mail-Text und Word-Anhang zusammengeführt', async () => {
+  const ad = { name: 'DBA.docx', bytes: word('Kenntnisse: IBM Db2 LUW, PostgreSQL, MQ') };
+  const result = await advertisementRequirements('Projekt mit PostgreSQL und Linux', ad);
+  assert.deepEqual(result, { requirements: ['IBM Db2 LUW', 'PostgreSQL', 'Linux', 'MQ'], attachmentReadable: true });
+});
 
 test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tabellenänderungen', async () => {
   const db = new Database(':memory:');

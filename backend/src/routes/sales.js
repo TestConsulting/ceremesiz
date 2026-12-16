@@ -37,10 +37,12 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     next();
   });
   router.get('/recruiting-jobs', (req, res) => res.json(recruiting.list(req.user.id)));
-  router.post('/recruiting-jobs', ...write, (req, res) => {
+  const { advertisementRequirements } = require('../sales/recruiting-requirements');
+  router.post('/recruiting-jobs', ...write, async (req, res) => {
     const body = req.body || {};
     const advertisement = parseRecruitingAd(body);
-    res.status(201).json(recruiting.create(req.user.id, body, advertisement));
+    const analysis = await advertisementRequirements(advertisement.description, advertisement.attachment);
+    res.status(201).json(recruiting.create(req.user.id, body, { ...advertisement, ...analysis }));
   });
   function recruitingFile(res, file) {
     const pdf = /\.pdf$/i.test(file.name);
@@ -71,9 +73,12 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     }
     return { description: description.trim(), attachment };
   }
-  router.post('/recruiting-jobs/:id/advertisement', ...write, (req, res) => {
+  router.post('/recruiting-jobs/:id/advertisement', ...write, async (req, res) => {
     const { description, attachment } = parseRecruitingAd(req.body || {});
-    recruiting.updateAd(req.user.id, req.params.id, description, attachment);
+    const current = recruiting.detail(req.user.id, req.params.id);
+    const file = attachment || (current.attachment ? recruiting.ad(req.user.id, req.params.id) : null);
+    const analysis = await advertisementRequirements(description, file);
+    recruiting.updateAd(req.user.id, req.params.id, description, attachment, analysis);
     res.json({ ok: true });
   });
   router.post('/recruiting-jobs/:id/candidates/:key', ...write, (req, res) => {

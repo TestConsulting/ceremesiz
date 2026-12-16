@@ -27,7 +27,7 @@ async function viewSales(page) {
   }
   const title={employees:'Master Templates',projects:'Projekte/Freigaben',settings:'Vertriebskonfig',recruiting:'Freelancer'}[page];
   main.innerHTML=head('tc','Vertrieb',title)+'<div id="sales-error" role="alert"></div><div id="sales-body" class="sales-body"></div>'+
-    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table input[data-candidate-field=reason]{min-width:15rem}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
+    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table input[data-candidate-field=reason]{min-width:15rem}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
   const body=main.querySelector('#sales-body'), error=main.querySelector('#sales-error');
   const active=()=>curRoute===route && body.isConnected;
   const guard=fn=>async e=>{
@@ -302,9 +302,10 @@ async function viewSales(page) {
   async function showRecruiting() {
     const jobs = await salesApi('/recruiting-jobs');
     if (!active()) return;
-    body.innerHTML = panel('freelancermap-Jobs',
-      '<button class="btn" type="button" id="recruit-refresh">Aktualisieren</button>' +
-      (jobs.length ? jobs.map(job => '<article class="panel"><h3>' + esc(job.name) + '</h3><p><strong>' +
+    body.innerHTML = '<div class="recruiting-layout">' + panel('freelancermap-Jobs',
+      '<div class="recruiting-toolbar"><button class="btn" type="button" id="recruit-refresh">Aktualisieren</button>' +
+      '<button class="btn" type="button" id="recruit-demo">Beispiel mit 2 Bewerbungen ansehen</button></div>' +
+      (jobs.length ? jobs.map(job => '<article class="recruiting-job"><h3>' + esc(job.name) + '</h3><p><strong>' +
         esc(job.status) + '</strong> · ' + job.count + ' Bewerbungen</p><p>Intervall ' + job.interval + ' Minuten' +
         (job.last ? ' · Letzter Lauf ' + esc(new Date(job.last).toLocaleString('de-DE')) : '') +
         (job.next ? ' · Nächster Lauf ' + esc(new Date(job.next).toLocaleString('de-DE')) : '') + '</p>' +
@@ -316,14 +317,14 @@ async function viewSales(page) {
       panel('Job einrichten', '<form id="recruit-create">' +
         salesField('Jobname','name','text','',true) + salesField('freelancermap-Projektlink','project','url','',true) +
         salesField('Intervall in Minuten (mindestens 15)','interval','number','60',true) +
-        salesField('Fachliche Suchbegriffe für den Abgleich, ein Begriff pro Zeile','requirements','textarea') +
         '<fieldset><legend>Stellenausschreibung</legend>' + recruitmentAdFields('') + '</fieldset>' +
-        '<button class="btn primary" type="submit">Job speichern</button></form>');
+        '<button class="btn primary" type="submit">Job speichern</button></form>') + '</div>';
     body.querySelector('#recruit-refresh').onclick = guard(showRecruiting);
+    body.querySelector('#recruit-demo').onclick = guard(() => recruitingDetail(null, 'Demo · Datenbankbetrieb'));
     submit('recruit-create', async fields => {
       const { attachment, ...job } = Object.fromEntries(fields);
-      await salesApi('/recruiting-jobs', { ...job, ...await recruitmentAdPayload(fields) });
-      await showRecruiting();
+      const created = await salesApi('/recruiting-jobs', { ...job, ...await recruitmentAdPayload(fields) });
+      await recruitingDetail(created.id, job.name);
     });
     for (const link of body.querySelectorAll('[data-open-recruit]')) {
       link.onclick = guard(() => recruitingDetail(link.dataset.openRecruit, jobs.find(job => job.id === link.dataset.openRecruit).name));
@@ -342,8 +343,22 @@ async function viewSales(page) {
   async function recruitingDetail(id, title) {
     const route = '/recruiting-jobs/' + encodeURIComponent(id);
     const fileBase = '/api/sales' + route;
-    const detail = await salesApi(route);
+    const demo = !id;
+    const detail = demo ? {
+      requirements: ['IBM Db2 LUW', 'PostgreSQL', 'Backup'],
+      candidates: [
+        { id:'demo-1', name:'Mara Beispiel', remote:95, onsite:110, available:'Ab 01.02.2027', cost:95, sale:115,
+          feedback:'Relevante Db2-Projekte', meeting:'Ja', next:'Fachgespräch', signal:'Grün', fit:10,
+          reason:'Db2 LUW, PostgreSQL und Backup im Projektprofil belegt.', documents:[] },
+        { id:'demo-2', name:'Leon Muster', remote:88, available:'Offen', cost:88, sale:108,
+          meeting:'Nein', next:'Vor-Ort-Satz und Verfügbarkeit klären', signal:'Gelb', fit:7,
+          reason:'PostgreSQL und Backup belegt. Db2 LUW offen.', documents:[] },
+      ],
+    } : await salesApi(route);
     if (!active()) return;
+    const criteria = detail.requirements.length
+      ? '<ul class="recruiting-criteria">' + detail.requirements.map(term => '<li>' + esc(term) + '</li>').join('') + '</ul>'
+      : '<p class="muted">Aus der Ausschreibung wurden noch keine fachlichen Kriterien erkannt.</p>';
     const fields = [['name','Bewerber'],['remote','Remote €/h'],['onsite','Vor Ort €/h'],['available','Verfügbarkeit'],
       ['cost','TC Einkauf'],['sale','Verkauf'],['feedback','Feedback Taner'],['meeting','Gespräch geführt?'],
       ['next','Nächster Schritt'],['signal','Ampel'],['fit','Fit (1–10)'],['reason','Bewertung / Begründung']];
@@ -352,23 +367,26 @@ async function viewSales(page) {
       const margin = typeof item.sale === 'number' && typeof item.remote === 'number'
         ? new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(item.sale - item.remote) : '–';
       return '<tr data-candidate="' + esc(item.id) + '">' + fields.map(([field,label]) =>
-        '<td><input aria-label="' + esc(label + ' · ' + item.name) + '" data-candidate-field="' + field +
-        '" value="' + esc(String(item[field] ?? '')) + '" maxlength="' + (field === 'reason' ? 2000 : 500) + '"></td>').join('') +
+        (demo ? '<td>' + esc(String(item[field] ?? '–')) + '</td>' : '<td><input aria-label="' + esc(label + ' · ' + item.name) + '" data-candidate-field="' + field +
+        '" value="' + esc(String(item[field] ?? '')) + '" maxlength="' + (field === 'reason' ? 2000 : 500) + '"></td>')).join('') +
         '<td>' + margin + '</td><td>' + (item.documents.length ? item.documents.map(file =>
           '<a href="' + base + encodeURIComponent(file.key) + '" target="_blank" rel="noopener">' + esc(file.name) + '</a>').join('<br>')
-          : '–') + '</td><td><button class="btn" type="button" data-save-row>Speichern</button> ' +
-        '<button class="btn" type="button" title="Bewerbung entfernen" aria-label="Bewerbung entfernen" data-remove-row>🗑</button></td></tr>';
+          : '–') + '</td><td>' + (demo ? '–' : '<button class="btn" type="button" data-save-row>Speichern</button> ' +
+        '<button class="btn" type="button" title="Bewerbung entfernen" aria-label="Bewerbung entfernen" data-remove-row>🗑</button>') + '</td></tr>';
     }).join('');
     body.innerHTML = '<button type="button" class="btn" id="recruit-back">Zurück zu den Jobs</button>' +
+      (demo ? panel(title, '<p>Fiktive Bewerbungen zur Vorschau</p>' + criteria) :
       panel(title + ' · Stellenausschreibung', '<form id="recruit-ad">' +
         recruitmentAdFields(detail.description) +
         (detail.attachment ? '<a href="' + fileBase + '/advertisement" target="_blank" rel="noopener">' + esc(detail.attachment) + '</a>' : '') +
-        '<button type="submit" class="btn primary">Ausschreibung speichern</button></form>') +
+        '<button type="submit" class="btn primary">Ausschreibung speichern</button></form><h3>Erkannte fachliche Kriterien</h3>' +
+        criteria + (detail.attachmentReadable === false ? '<p class="muted">Aus dem Anhang konnte kein Text gelesen werden. Füge bei einem Scan den Ausschreibungstext ein.</p>' : ''))) +
       panel('Bewerbungen', rows ? '<div style="overflow:auto"><table class="recruiting-table"><thead><tr>' +
         fields.map(([,label]) => '<th scope="col">' + esc(label) + '</th>').join('') +
         '<th scope="col">Marge €/h</th><th scope="col">Dokumente</th><th scope="col">Aktionen</th></tr></thead><tbody>' +
         rows + '</tbody></table></div>' : '<p>Der Job hat noch keine Bewerbungen übernommen.</p>');
     body.querySelector('#recruit-back').onclick = guard(showRecruiting);
+    if (demo) return;
     submit('recruit-ad', async form => {
       await salesApi(route + '/advertisement', await recruitmentAdPayload(form));
       await recruitingDetail(id, title);

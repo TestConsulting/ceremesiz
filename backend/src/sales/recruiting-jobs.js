@@ -53,14 +53,14 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     const project = projectUrl(body.project);
     const name = typeof body.name === 'string' ? body.name.trim().slice(0, 130) : '';
     const interval = Number(body.interval);
-    const requirements = typeof body.requirements === 'string'
-      ? body.requirements.split(/\r?\n/).map(line => line.trim().slice(0, 120)).filter(Boolean).slice(0, 30) : [];
+    const requirements = advertisement?.requirements || [];
     if (!name || !project || !Number.isInteger(interval) || interval < 15 || interval > 10080) {
       throw error('Name, freelancermap-Projektlink und Intervall ab 15 Minuten prüfen.');
     }
     if (all.all(owner).some(row => parse(row).project === project)) throw error('Für dieses Projekt existiert bereits ein Job.', 409);
     const id = randomUUID();
-    const job = { name, project, interval, requirements, description: advertisement?.description || '', status: 'Bereit' };
+    const job = { name, project, interval, requirements, description: advertisement?.description || '',
+      attachmentReadable: advertisement?.attachmentReadable, status: 'Bereit' };
     db.prepare('INSERT INTO sales_recruiting_jobs VALUES(?,?,?,NULL,NULL)').run(id, owner, encode(job));
     if (advertisement?.attachment) {
       db.prepare('INSERT INTO sales_recruiting_ads VALUES(?,?,?)').run(id, advertisement.attachment.name, advertisement.attachment.bytes);
@@ -79,6 +79,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     const job = parse(row);
     const ad = db.prepare('SELECT name FROM sales_recruiting_ads WHERE job=?').get(id);
     return { description: job.description || '', attachment: ad?.name,
+      requirements: job.requirements || [], attachmentReadable: job.attachmentReadable,
       candidates: candidates.all(id).map(parse).filter(item => !item.removed).map(item => {
         const { id, name, remote, onsite, available, fit, reason, next, signal, documents, manual } = item;
         return { id, name, remote, onsite, available, fit, reason, next, signal, ...manual,
@@ -86,10 +87,11 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       }) };
   }
 
-  const updateAd = db.transaction((owner, id, description, attachment) => {
+  const updateAd = db.transaction((owner, id, description, attachment, analysis) => {
     const row = owned(owner, id);
     const job = parse(row);
     job.description = description;
+    if (analysis) Object.assign(job, analysis);
     if (attachment) db.prepare('INSERT OR REPLACE INTO sales_recruiting_ads VALUES(?,?,?)').run(id, attachment.name, attachment.bytes);
     save.run(encode(job), row.next, row.started, id);
   });
@@ -237,6 +239,8 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       job.enabled = current.enabled;
       job.issues = issues.slice(0, 50);
       job.description = current.description;
+      job.requirements = current.requirements;
+      job.attachmentReadable = current.attachmentReadable;
       job.last = Date.now();
       save.run(encode(job), job.enabled ? job.last + job.interval * minute : null, null, row.id);
       running = false;
