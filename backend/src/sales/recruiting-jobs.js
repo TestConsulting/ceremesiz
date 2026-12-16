@@ -35,7 +35,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     'CREATE TABLE IF NOT EXISTS sales_recruiting_seen (job TEXT PRIMARY KEY, seq INTEGER NOT NULL);');
   const get = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE id=? AND owner=?');
   const all = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE owner=? ORDER BY rowid DESC');
-  const due = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE next<=? AND started IS NULL ORDER BY next LIMIT 1');
+  const due = db.prepare("SELECT * FROM sales_recruiting_jobs WHERE next<=? AND started IS NULL AND json_extract(payload,'$.archived') IS NOT 1 ORDER BY next LIMIT 1");
   const save = db.prepare('UPDATE sales_recruiting_jobs SET payload=?,next=?,started=? WHERE id=?');
   const candidate = db.prepare('SELECT payload FROM sales_recruiting_candidates WHERE job=? AND id=?');
   const candidates = db.prepare('SELECT payload FROM sales_recruiting_candidates WHERE job=? ORDER BY rowid');
@@ -111,8 +111,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
 
   function archive(owner, id) {
     const row = owned(owner, id);
-    if (row.started) throw error('Bitte warte, bis der laufende Job beendet ist.', 409);
-    save.run(encode({ ...parse(row), enabled: false, archived: true }), null, null, id);
+    save.run(encode({ ...parse(row), enabled: false, archived: true }), null, row.started, id);
   }
 
   function editJob(owner, id, body) {
@@ -262,7 +261,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
         recordUpdate.run(row.id, item.id, !before || previous?.kind === 'new' ? 'new' : 'updated');
       }
     })();
-    if (unsent.length && !item.sendUncertain) {
+    if (unsent.length && !item.sendUncertain && !parse(get.get(row.id, row.owner)).archived) {
       const message = 'Guten Tag, vielen Dank für Ihre Bewerbung. Bitte teilen Sie uns noch Folgendes mit: ' +
         unsent.map(key => questions[key]).join('; ') + '. Vielen Dank! Ihr TestConsulting-Team';
       item.sendUncertain = true;
@@ -288,9 +287,11 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     job.issues = issues;
     try {
       await visit(job, vault.get('sales', 'freelancermap'), async application => {
-        if (!parse(get.get(row.id, row.owner)).enabled && job.enabled) return false;
+        const current = parse(get.get(row.id, row.owner));
+        if (current.archived || (!current.enabled && job.enabled)) return false;
         try {
-          return await processCandidate(row, job, application, issues);
+          const finished = await processCandidate(row, job, application, issues);
+          return finished && !parse(get.get(row.id, row.owner)).archived;
         } catch {
           issues.push('Bewerbung ' + application.id + ': Verarbeitung oder Versandstatus prüfen.');
           return false;
@@ -304,6 +305,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     } finally {
       const current = parse(get.get(row.id, row.owner));
       job.enabled = current.enabled;
+      job.archived = current.archived;
       job.issues = issues.slice(0, 50);
       job.description = current.description;
       job.requirements = current.requirements;
@@ -316,7 +318,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
 
   const timer = setInterval(() => { void tick().catch(() => {}); }, 15000);
   timer.unref();
-  db.prepare('UPDATE sales_recruiting_jobs SET next=?,started=NULL WHERE started IS NOT NULL').run(Date.now());
+  db.prepare("UPDATE sales_recruiting_jobs SET next=CASE WHEN json_extract(payload,'$.archived')=1 THEN NULL ELSE ? END,started=NULL WHERE started IS NOT NULL").run(Date.now());
   function configure(owner, entries) {
     const saved = columnConfig.saveColumns(db, owner, entries);
     if (!saved) throw error('Ungültige Spaltenkonfiguration. Bewerber muss sichtbar bleiben.');
