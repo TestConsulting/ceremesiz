@@ -1,7 +1,7 @@
 const { randomUUID, createHash } = require('node:crypto');
 const { cleanPath } = require('../fibu/onedrive');
 const { projectUrl, visitApplications } = require('./freelancermap');
-const { workbook, xlsxType } = require('./recruiting-workbook');
+
 
 const error = (message, status = 400) => Object.assign(new Error(message), { status });
 const minute = 60_000;
@@ -28,7 +28,8 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
   db.exec('CREATE TABLE IF NOT EXISTS sales_recruiting_jobs (' +
     'id TEXT PRIMARY KEY, owner INTEGER NOT NULL, payload TEXT NOT NULL, next INTEGER, started INTEGER);' +
     'CREATE TABLE IF NOT EXISTS sales_recruiting_candidates (' +
-    'job TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(job,id));');
+    'job TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(job,id));' +
+    'CREATE TABLE IF NOT EXISTS sales_recruiting_ads (job TEXT PRIMARY KEY, name TEXT NOT NULL, bytes BLOB NOT NULL);');
   const get = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE id=? AND owner=?');
   const all = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE owner=? ORDER BY rowid DESC');
   const due = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE next<=? AND started IS NULL ORDER BY next LIMIT 1');
@@ -44,8 +45,8 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     return all.all(owner).map(row => {
       const job = parse(row);
       return { id: row.id, name: job.name, project: job.project, folder: job.folder, interval: job.interval,
-        next: row.next, status: job.status, last: job.last, count: candidates.all(row.id).length,
-        issues: job.issues || [], workbook: job.workbook };
+        next: row.next, status: job.status, last: job.last, count: candidates.all(row.id).map(parse).filter(item => !item.removed).length,
+        issues: job.issues || [] };
     });
   }
 
@@ -62,9 +63,80 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       throw error('Für dieses Projekt oder Ablageverzeichnis existiert bereits ein Job.', 409);
     }
     const id = randomUUID();
-    const job = { name, project, folder, interval, requirements, status: 'Bereit', workbook: 'Bewerberbewertung.xlsx' };
+    const job = { name, project, folder, interval, requirements, status: 'Bereit' };
     db.prepare('INSERT INTO sales_recruiting_jobs VALUES(?,?,?,NULL,NULL)').run(id, owner, encode(job));
     return { id };
+  }
+
+  function owned(owner, id) {
+    const row = get.get(id, owner);
+    if (!row) throw error('Job nicht gefunden.', 404);
+    return row;
+  }
+
+  function detail(owner, id) {
+    const row = owned(owner, id);
+    const job = parse(row);
+    const ad = db.prepare('SELECT name FROM sales_recruiting_ads WHERE job=?').get(id);
+    return { description: job.description || '', attachment: ad?.name,
+      candidates: candidates.all(id).map(parse).filter(item => !item.removed).map(item => {
+        const { id, name, remote, onsite, available, fit, reason, next, signal, documents, manual } = item;
+        return { id, name, remote, onsite, available, fit, reason, next, signal, ...manual,
+          documents: Object.entries(documents || {}).map(([key, file]) => ({ key, name: file.name })) };
+      }) };
+  }
+
+  const updateAd = db.transaction((owner, id, description, attachment) => {
+    const row = owned(owner, id);
+    const job = parse(row);
+    job.description = description;
+    if (attachment) db.prepare('INSERT OR REPLACE INTO sales_recruiting_ads VALUES(?,?,?)').run(id, attachment.name, attachment.bytes);
+    save.run(encode(job), row.next, row.started, id);
+  });
+
+  function ad(owner, id) {
+    owned(owner, id);
+    const file = db.prepare('SELECT name, bytes FROM sales_recruiting_ads WHERE job=?').get(id);
+    if (!file) throw error('Keine Ausschreibung hinterlegt.', 404);
+    return { name: file.name, bytes: Buffer.from(file.bytes) };
+  }
+
+  function candidateFor(owner, id, key) {
+    owned(owner, id);
+    const item = candidate.get(id, key);
+    if (!item || parse(item).removed) throw error('Bewerbung nicht gefunden.', 404);
+    return parse(item);
+  }
+
+  function editCandidate(owner, id, key, values, remove) {
+    const row = owned(owner, id);
+    if (row.started) throw error('Bitte warte, bis der laufende Job beendet ist.', 409);
+    const item = candidateFor(owner, id, key);
+    if (remove) {
+      upsert.run(id, key, encode({ id: key, removed: true }));
+      return;
+    }
+    const manual = { ...item.manual };
+    for (const field of ['name','remote','onsite','available','cost','sale','feedback','meeting','next','signal','fit','reason']) {
+      if (!Object.hasOwn(values, field)) continue;
+      const value = values[field];
+      if (typeof value !== 'string' || value.length > 2000) throw error('Ungültiger Tabellenwert.');
+      if (['remote','onsite','cost','sale','fit'].includes(field) && value !== '') {
+        const number = Number(value.replace(',', '.'));
+        if (!Number.isFinite(number) || number < 0 || (field === 'fit' && (!Number.isInteger(number) || number < 1 || number > 10))) {
+          throw error('Stundensatz oder Fit prüfen.');
+        }
+        manual[field] = number;
+      } else manual[field] = value.trim();
+    }
+    upsert.run(id, key, encode({ ...item, manual }));
+  }
+
+  async function document(owner, id, key, fileKey) {
+    const item = candidateFor(owner, id, key);
+    const file = Object.hasOwn(item.documents || {}, fileKey) ? item.documents[fileKey] : null;
+    if (!file || !drive) throw error('Dokument nicht verfügbar.', 404);
+    return { name: file.name, bytes: await drive.download(owner, file.path) };
   }
 
   function schedule(owner, id, action) {
@@ -89,24 +161,28 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
   async function processCandidate(row, job, application, issues) {
     const state = candidate.get(row.id, application.id);
     const item = state ? parse(state) : { id: application.id, files: {}, asked: [] };
+    if (item.removed) return false;
     item.name = application.name;
+    item.documents ||= {};
     const history = application.messages.join('\n');
     const folder = fileSafe(application.name);
     if (!folder || folder === '.' || folder === '..') throw Error('Bewerbername kann nicht als Ordner verwendet werden.');
     for (const file of application.files) {
-      if (item.files[file.name]) continue;
+      if (Object.values(item.documents).some(entry => entry.name === file.name)) continue;
       const bytes = await file.download();
       const pdf = /\.pdf$/i.test(file.name);
       const text = pdf ? (await require('../fibu/pdf').extract(bytes)).text : require('./word-text')(bytes);
-      await drive.cv(row.owner, job.folder, folder, digest(application.id + file.name + digest(bytes)).slice(0, 12) +
-        '-' + fileSafe(file.name.replace(/\.[^.]+$/, '')) + (pdf ? '.pdf' : '.docx'), bytes);
+      const fileKey = digest(application.id + file.name + digest(bytes)).slice(0, 12);
+      const path = await drive.cv(row.owner, job.folder, folder,
+        fileKey + '-' + fileSafe(file.name.replace(/\.[^.]+$/, '')) + (pdf ? '.pdf' : '.docx'), bytes);
+      item.documents[fileKey] = { name: file.name, path };
       item.files[file.name] = text.slice(0, 40000);
       upsert.run(row.id, item.id, encode(item));
     }
     const cv = Object.values(item.files).join('\n');
     const { remote, onsite, available } = extractDetails(cv + '\n' + history);
     Object.assign(item, { remote: remote ?? item.remote, onsite: onsite ?? item.onsite, available: available ?? item.available });
-    const missing = Object.keys(questions).filter(key => item[key] == null);
+    const missing = Object.keys(questions).filter(key => !(item.manual?.[key] ?? item[key]));
     const unsent = missing.filter(key => !item.asked.includes(key));
     const review = /budget|preisrahmen|obergrenze|\?/i.test(application.messages.at(-1) || '');
     const evidence = (cv + '\n' + history).toLocaleLowerCase('de');
@@ -129,6 +205,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       upsert.run(row.id, item.id, encode(item));
     }
     if (item.sendUncertain) issues.push('Bewerbung ' + item.id + ': Versandstatus im Portal prüfen.');
+    return true;
   }
 
   async function tick() {
@@ -141,21 +218,16 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     save.run(encode(job), null, Date.now(), row.id);
     const issues = [];
     job.issues = issues;
-    let etag = job.etag;
     try {
-      await drive.check(row.owner, job.folder, job.workbook, etag);
+      await drive.check(row.owner, job.folder);
       await visit(job, vault.get('sales', 'freelancermap'), async application => {
         if (!parse(get.get(row.id, row.owner)).enabled && job.enabled) return false;
         try {
-          await processCandidate(row, job, application, issues);
-          return true;
+          return await processCandidate(row, job, application, issues);
         } catch {
           issues.push('Bewerbung ' + application.id + ': Verarbeitung oder Versandstatus prüfen.');
           return false;
         }
-      }, async () => {
-        const entries = candidates.all(row.id).map(parse);
-        etag = await drive.xlsx(row.owner, job.folder, job.workbook, workbook(entries), xlsxType, etag);
       });
       job.status = issues.length ? 'Hinweise prüfen' : 'Abgeschlossen';
     } catch (failure) {
@@ -166,7 +238,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       const current = parse(get.get(row.id, row.owner));
       job.enabled = current.enabled;
       job.issues = issues.slice(0, 50);
-      job.etag = etag;
+      job.description = current.description;
       job.last = Date.now();
       save.run(encode(job), job.enabled ? job.last + job.interval * minute : null, null, row.id);
       running = false;
@@ -178,5 +250,5 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     timer.unref();
     db.prepare('UPDATE sales_recruiting_jobs SET next=?,started=NULL WHERE started IS NOT NULL').run(Date.now());
   }
-  return { list, create, schedule };
+  return { list, create, schedule, detail, updateAd, ad, editCandidate, document };
 };

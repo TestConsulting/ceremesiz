@@ -1,35 +1,28 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DatabaseSync } = require('node:sqlite');
-const PizZip = require('pizzip');
+const Database = require('better-sqlite3');
+const { word } = require('../src/sales/documents');
 const createJobs = require('../src/sales/recruiting-jobs');
 
-test('Recruiting-Job fragt fehlende Angaben einmal nach und markiert erst nach der Excel-Ablage', async () => {
-  const db = new DatabaseSync(':memory:');
+test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tabellenänderungen', async () => {
+  const db = new Database(':memory:');
   const sent = [];
-  let published;
+  const cv = word('DB2-Datenbankverwaltung');
   const sequence = [];
   const jobs = createJobs({
     db,
     vault: { ready: true, get: () => ({ username: 'test', password: 'test' }) },
     drive: {
       check: async () => {},
-      cv: async () => {},
-      xlsx: async (owner, folder, name, bytes) => {
-        assert.equal(folder, 'Vertrieb/DBA');
-        assert.equal(name, 'Bewerberbewertung.xlsx');
-        published = new PizZip(bytes).file('xl/worksheets/sheet1.xml').asText();
-        sequence.push('excel');
-        return '"version"';
-      },
+      cv: async (owner, folder, name, file) => [folder, name, file].join('/'),
+      download: async () => cv,
     },
-    visit: async (job, account, process, finish) => {
+    visit: async (job, account, process) => {
       const completed = await process({
-        id: '4711', name: 'Test Kandidat', files: [],
+        id: '4711', name: 'Test Kandidat', files: [{ name: 'CV.docx', download: async () => cv }],
         messages: ['Remote: 95 EUR/h\nWie hoch ist das Budget?'],
         reply: async message => sent.push(message),
       });
-      await finish();
       if (completed) sequence.push('flag');
     },
   });
@@ -45,12 +38,24 @@ test('Recruiting-Job fragt fehlende Angaben einmal nach und markiert erst nach d
     assert.equal(jobs.list(1)[0].status, 'Hinweise prüfen');
   }
   await run();
+  jobs.updateAd(1, id, 'DBA Ausschreibung', { name: 'Ausschreibung.docx', bytes: cv });
+  assert.equal(jobs.detail(1, id).description, 'DBA Ausschreibung');
+  assert.deepEqual(jobs.ad(1, id).bytes, cv);
+  const [original] = jobs.detail(1, id).candidates;
+  assert.equal(original.remote, 95);
+  assert.equal(original.next, 'Nachricht prüfen');
+  assert.deepEqual((await jobs.document(1, id, '4711', original.documents[0].key)).bytes, cv);
+  jobs.editCandidate(1, id, '4711', { remote: '98,50', feedback: 'Geprüft' });
   await run();
   assert.equal(sent.length, 1);
   assert.match(sent[0], /Vor-Ort-Stundensatz.*Verfügbarkeit/);
   assert.doesNotMatch(sent[0], /Remote-Stundensatz|Budget/);
-  assert.match(published, /<c r="C2"><v>95<\/v><\/c>/);
-  assert.match(published, /Nachricht prüfen/);
-  assert.deepEqual(sequence, ['excel', 'flag', 'excel', 'flag']);
-  assert.equal(jobs.list(1)[0].count, 1);
+  assert.equal(jobs.detail(1, id).candidates[0].remote, 98.5);
+  assert.equal(jobs.detail(1, id).candidates[0].feedback, 'Geprüft');
+  assert.deepEqual(sequence, ['flag', 'flag']);
+  jobs.editCandidate(1, id, '4711', {}, true);
+  jobs.schedule(1, id, 'run');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(jobs.list(1)[0].count, 0);
+  assert.deepEqual(sequence, ['flag', 'flag']);
 });

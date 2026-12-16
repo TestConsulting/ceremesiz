@@ -270,7 +270,14 @@ textarea{resize:vertical}
 @media(max-width:850px){.freelancer-archive-split{grid-template-columns:1fr}}
 
 .nav-children{display:grid;gap:2px;margin-left:12px;border-left:1px solid var(--nav-line)}
-.nav .nav-children a{padding-left:12px}
+.nav .nav-children a{padding-left:12px;font-size:.88rem}
+.nav .nav-children[hidden]{display:none}
+.nav-page-parent{display:flex;align-items:center;gap:4px}
+.nav-page-parent>a{flex:1;min-width:0}
+.nav-page-toggle{flex:none;padding:6px 9px;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer}
+.nav-page-toggle:hover,.nav-page-toggle:focus-visible{background:rgba(127,127,127,.22)}
+.nav-page-toggle span{display:inline-block;transform:rotate(0deg)}
+.nav-page-toggle[aria-expanded=true] span{transform:rotate(90deg)}
 .settings-placement{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}
 .settings-placement label{display:flex;align-items:center;gap:6px}
 .settings-placement input[type=number]{width:75px}
@@ -977,6 +984,9 @@ function saveNavFold(groups){
   navFolded=new Set(groups.filter(group=>!group.open).map(group=>group.dataset.navGroup));
   store.set(navFoldKey,[...navFolded]);
 }
+const navPageFoldKey='ch_nav_pages_folded_v1:'+BOOT.user?.id;
+const savedNavPages=store.get(navPageFoldKey,[]);
+const navPagesFolded=new Set(Array.isArray(savedNavPages)?savedNavPages:[]);
 function renderNav(r){
   const nav=$('#nav');nav.style.setProperty('--beta-color',sidebarSettings.color);
   const previous=[...nav.querySelectorAll('details[data-nav-group]')];
@@ -986,7 +996,13 @@ function renderNav(r){
     return entry.parent===parent&&!entry.hidden&&(BOOT.salesPilot||!['vertrieb-master','vertrieb-projekte','vertrieb-freelancer'].includes(page.id));
   }).sort((a,b)=>navPosition(a).order-navPosition(b).order).map(page=>{
     const children=branch(page.id);
-    return sidebarLink(page.id,page.name,r,parent==='')+(children?'<div class="nav-children">'+children+'</div>':'');
+    const link=sidebarLink(page.id,page.name,r,parent==='');
+    if(!children)return link;
+    const expanded=!navPagesFolded.has(page.id);
+    return '<div class="nav-page-parent">'+link+'<button type="button" class="nav-page-toggle" data-nav-page="'+page.id+
+      '" aria-label="Unterseiten von '+esc(sidebarEntry('items',page.id,page.name).name)+'" aria-controls="nav-children-'+page.id+
+      '" aria-expanded="'+expanded+'"><span aria-hidden="true">›</span></button></div>'+
+      '<div class="nav-children" id="nav-children-'+page.id+'"'+(expanded?'':' hidden')+'>'+children+'</div>';
   }).join('');
   nav.innerHTML=branch('')+NAV.map(g=>{
     const entry=sidebarEntry('groups',g.co,CO[g.co].n);
@@ -996,6 +1012,15 @@ function renderNav(r){
   }).join('')+`${sidebarLink("settings","Einstellungen",r,true)}<a href="#settings-vertragswesen" class="${r==='settings-vertragswesen'?'on':''}" style="padding-left:30px">Vorlagen-Konfiguration</a><a href="#settings-fibu" class="${r==='settings-fibu'?'on':''}" style="padding-left:30px">FiBu</a><a href="#settings-portals" class="${r==='settings-portals'?'on':''}" style="padding-left:30px">Lieferantenportale</a>${BOOT.salesPilot?`<span style="display:block;padding-left:12px">${sidebarLink("settings-vertrieb","Vertriebskonfig",r)}</span>`:""}`;
   const groups=[...nav.querySelectorAll('details[data-nav-group]')];
   groups.forEach(group=>group.ontoggle=()=>{if(group.isConnected)saveNavFold(groups);});
+  for(const toggle of nav.querySelectorAll('[data-nav-page]')){
+    toggle.onclick=()=>{
+      const page=toggle.dataset.navPage, expanded=toggle.getAttribute('aria-expanded')==='true';
+      if(expanded)navPagesFolded.add(page);else navPagesFolded.delete(page);
+      toggle.setAttribute('aria-expanded',String(!expanded));
+      document.getElementById(toggle.getAttribute('aria-controls')).hidden=expanded;
+      store.set(navPageFoldKey,[...navPagesFolded]);
+    };
+  }
   renderFreelancerCount();
   if(freelancerPending===null)void refreshFreelancerCount();
 }

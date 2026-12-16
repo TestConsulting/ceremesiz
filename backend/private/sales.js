@@ -27,7 +27,7 @@ async function viewSales(page) {
   }
   const title={employees:'Master Templates',projects:'Projekte/Freigaben',settings:'Vertriebskonfig',recruiting:'Freelancer'}[page];
   main.innerHTML=head('tc','Vertrieb',title)+'<div id="sales-error" role="alert"></div><div id="sales-body" class="sales-body"></div>'+
-    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
+    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table input[data-candidate-field=reason]{min-width:15rem}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
   const body=main.querySelector('#sales-body'), error=main.querySelector('#sales-error');
   const active=()=>curRoute===route && body.isConnected;
   const guard=fn=>async e=>{
@@ -286,11 +286,12 @@ async function viewSales(page) {
       '<button class="btn" type="button" id="recruit-refresh">Aktualisieren</button>' +
       (jobs.length ? jobs.map(job => '<article class="panel"><h3>' + esc(job.name) + '</h3><p><strong>' +
         esc(job.status) + '</strong> · ' + job.count + ' Bewerbungen</p><p>OneDrive · ' +
-        esc(job.folder + '/' + job.workbook) + '</p><p>Intervall ' + job.interval + ' Minuten' +
+        esc(job.folder) + '</p><p>Intervall ' + job.interval + ' Minuten' +
         (job.last ? ' · Letzter Lauf ' + esc(new Date(job.last).toLocaleString('de-DE')) : '') +
         (job.next ? ' · Nächster Lauf ' + esc(new Date(job.next).toLocaleString('de-DE')) : '') + '</p>' +
         (job.issues.length ? '<ul>' + job.issues.map(issue => '<li>' + esc(issue) + '</li>').join('') + '</ul>' : '') +
-        '<div class="actions">' + [['start','Starten'],['run','Jetzt ausführen'],['pause','Pausieren']].map(([action,label]) =>
+        '<div class="actions"><button type="button" class="btn primary" data-open-recruit="' + esc(job.id) +
+        '">Bewerbungen und Ausschreibung</button>' + [['start','Starten'],['run','Jetzt ausführen'],['pause','Pausieren']].map(([action,label]) =>
           '<button class="btn" type="button" data-job="' + esc(job.id) + '" data-job-action="' + action + '">' +
           label + '</button>').join('') + '</div></article>').join('') : '<p>Noch keine Jobs eingerichtet.</p>')) +
       panel('Job einrichten', '<form id="recruit-create">' +
@@ -304,6 +305,9 @@ async function viewSales(page) {
       await salesApi('/recruiting-jobs', Object.fromEntries(fields));
       await showRecruiting();
     });
+    for (const link of body.querySelectorAll('[data-open-recruit]')) {
+      link.onclick = guard(() => recruitingDetail(link.dataset.openRecruit, jobs.find(job => job.id === link.dataset.openRecruit).name));
+    }
     for (const control of body.querySelectorAll('[data-job-action]')) {
       control.onclick = guard(async () => {
         control.disabled = true;
@@ -311,6 +315,71 @@ async function viewSales(page) {
           await salesApi('/recruiting-jobs/' + control.dataset.job + '/' + control.dataset.jobAction, {});
           await showRecruiting();
         } finally { control.disabled = false; }
+      });
+    }
+  }
+
+  async function recruitingDetail(id, title) {
+    const route = '/recruiting-jobs/' + encodeURIComponent(id);
+    const fileBase = '/api/sales' + route;
+    const detail = await salesApi(route);
+    if (!active()) return;
+    const fields = [['name','Bewerber'],['remote','Remote €/h'],['onsite','Vor Ort €/h'],['available','Verfügbarkeit'],
+      ['cost','TC Einkauf'],['sale','Verkauf'],['feedback','Feedback Taner'],['meeting','Gespräch geführt?'],
+      ['next','Nächster Schritt'],['signal','Ampel'],['fit','Fit (1–10)'],['reason','Bewertung / Begründung']];
+    const rows = detail.candidates.map(item => {
+      const base = fileBase + '/candidates/' + encodeURIComponent(item.id) + '/documents/';
+      const margin = typeof item.sale === 'number' && typeof item.remote === 'number'
+        ? new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(item.sale - item.remote) : '–';
+      return '<tr data-candidate="' + esc(item.id) + '">' + fields.map(([field,label]) =>
+        '<td><input aria-label="' + esc(label + ' · ' + item.name) + '" data-candidate-field="' + field +
+        '" value="' + esc(String(item[field] ?? '')) + '" maxlength="' + (field === 'reason' ? 2000 : 500) + '"></td>').join('') +
+        '<td>' + margin + '</td><td>' + (item.documents.length ? item.documents.map(file =>
+          '<a href="' + base + encodeURIComponent(file.key) + '" target="_blank" rel="noopener">' + esc(file.name) + '</a>').join('<br>')
+          : '–') + '</td><td><button class="btn" type="button" data-save-row>Speichern</button> ' +
+        '<button class="btn" type="button" title="Bewerbung entfernen" aria-label="Bewerbung entfernen" data-remove-row>🗑</button></td></tr>';
+    }).join('');
+    body.innerHTML = '<button type="button" class="btn" id="recruit-back">Zurück zu den Jobs</button>' +
+      panel(title + ' · Stellenausschreibung', '<form id="recruit-ad">' +
+        salesField('Originaltext aus der E-Mail oder Ausschreibung','description','textarea',detail.description) +
+        '<label class="field">Originaldokument (PDF oder Word)<input type="file" name="attachment" accept=".pdf,.docx"></label>' +
+        (detail.attachment ? '<a href="' + fileBase + '/advertisement" target="_blank" rel="noopener">' + esc(detail.attachment) + '</a>' : '') +
+        '<button type="submit" class="btn primary">Ausschreibung speichern</button></form>') +
+      panel('Bewerbungen', rows ? '<div style="overflow:auto"><table class="recruiting-table"><thead><tr>' +
+        fields.map(([,label]) => '<th scope="col">' + esc(label) + '</th>').join('') +
+        '<th scope="col">Marge €/h</th><th scope="col">Dokumente</th><th scope="col">Aktionen</th></tr></thead><tbody>' +
+        rows + '</tbody></table></div>' : '<p>Der Job hat noch keine Bewerbungen übernommen.</p>');
+    body.querySelector('#recruit-back').onclick = guard(showRecruiting);
+    submit('recruit-ad', async form => {
+      const file = form.get('attachment');
+      const payload = { description: form.get('description') };
+      if (file?.size) {
+        if (file.size > 10 * 1024 * 1024) throw Error('Datei darf maximal 10 MB groß sein.');
+        payload.name = file.name;
+        const data = await new Promise((resolve,reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(Error('Datei konnte nicht gelesen werden.'));
+          reader.readAsDataURL(file);
+        });
+        payload.content = data.split(',')[1];
+      }
+      await salesApi(route + '/advertisement', payload);
+      await recruitingDetail(id, title);
+    });
+    for (const row of body.querySelectorAll('[data-candidate]')) {
+      const endpoint = route + '/candidates/' + encodeURIComponent(row.dataset.candidate);
+      row.querySelector('[data-save-row]').onclick = guard(async () => {
+        const original = detail.candidates.find(item => item.id === row.dataset.candidate);
+        const values = Object.fromEntries([...row.querySelectorAll('[data-candidate-field]')].map(input =>
+          [input.dataset.candidateField, input.value]).filter(([field,value]) => value !== String(original[field] ?? '')));
+        await salesApi(endpoint, { values });
+        await recruitingDetail(id,title);
+      });
+      row.querySelector('[data-remove-row]').onclick = guard(async () => {
+        if (!window.confirm('Bewerbung aus dieser Übersicht entfernen?')) return;
+        await salesApi(endpoint, { remove: true });
+        await recruitingDetail(id,title);
       });
     }
   }

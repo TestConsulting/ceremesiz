@@ -19,13 +19,9 @@ module.exports=function fibuRoutes({db,allowedOrigins,config=loadConfig(),ms,por
   if (config.mode === 'cloud' && directMs.recruitingDrive) {
     const drive = directMs.recruitingDrive;
     router.recruitingDrive = {
-      async check(owner, folder, workbook, etag) {
+      async check(owner, folder) {
         if (!ms.canWrite(owner, 'tc')) fail('TestConsulting-OneDrive ist nicht mit Schreibzugriff verbunden.', 409);
         await drive.folder(owner, 'tc', folder);
-        const existing = (await drive.list(owner, 'tc', folder)).find(file => file.name.toLowerCase() === workbook.toLowerCase());
-        if (existing && (!etag || existing.eTag !== etag)) {
-          fail('Excel-Datei wurde außerhalb des Jobs geändert oder existiert bereits. Bitte Datei und Zielordner prüfen.', 409);
-        }
       },
       async cv(owner, folder, candidate, filename, bytes) {
         const target = await drive.ensureFolder(owner, 'tc', folder, candidate);
@@ -33,15 +29,10 @@ module.exports=function fibuRoutes({db,allowedOrigins,config=loadConfig(),ms,por
           'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
         try { await drive.putRecruitingFile(owner, target, filename, bytes, type); }
         catch (error) { if (error.graphStatus !== 409) throw error; }
+        return target + '/' + filename;
       },
-      async xlsx(owner, folder, filename, bytes, type, etag) {
-        try {
-          const saved = await drive.putRecruitingFile(owner, folder, filename, bytes, type, etag);
-          return saved.eTag;
-        } catch (error) {
-          if ([409, 412].includes(error.graphStatus)) fail('Excel-Datei wurde außerhalb des Jobs geändert oder existiert bereits. Bitte Datei und Zielordner prüfen.', 409);
-          throw error;
-        }
+      async download(owner, path) {
+        return (await drive.download(owner, 'tc', path)).bytes;
       },
     };
     router.recruitingCompanyFor = user => companyFor(config, user, 'tc');

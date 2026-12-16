@@ -38,6 +38,41 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
   });
   router.get('/recruiting-jobs', (req, res) => res.json(recruiting.list(req.user.id)));
   router.post('/recruiting-jobs', ...write, (req, res) => res.status(201).json(recruiting.create(req.user.id, req.body || {})));
+  function recruitingFile(res, file) {
+    const pdf = /\.pdf$/i.test(file.name);
+    if (!pdf) res.attachment(file.name);
+    res.type(pdf ? PDF : WORD).send(file.bytes);
+  }
+  router.get('/recruiting-jobs/:id', (req, res) => res.json(recruiting.detail(req.user.id, req.params.id)));
+  router.get('/recruiting-jobs/:id/advertisement', (req, res) => recruitingFile(res, recruiting.ad(req.user.id, req.params.id)));
+  router.get('/recruiting-jobs/:id/candidates/:key/documents/:file', async (req, res) => {
+    const { id, key, file } = req.params;
+    recruitingFile(res, await recruiting.document(req.user.id, id, key, file));
+  });
+  router.post('/recruiting-jobs/:id/advertisement', ...write, (req, res) => {
+    const { description, name, content } = req.body || {};
+    requireValue(typeof description === 'string' && description.length <= 100000, 'Ausschreibung auf 100.000 Zeichen begrenzen.');
+    let attachment;
+    if (content) {
+      requireValue(typeof name === 'string' && name.length <= 180 && !/[\\/\x00-\x1f]/.test(name) &&
+        typeof content === 'string' && content.length <= 14000000, 'Ungültige Ausschreibungsdatei.');
+      const bytes = Buffer.from(content, 'base64');
+      requireValue(bytes.length <= 10 * 1024 * 1024, 'Datei darf maximal 10 MB groß sein.');
+      if (/\.pdf$/i.test(name)) requireValue(bytes.subarray(0, 5).toString() === '%PDF-', 'Ungültige PDF-Datei.');
+      else {
+        requireValue(/\.docx$/i.test(name), 'Bitte PDF oder DOCX auswählen.');
+        try { require('../contract-templates').openDocx(bytes); }
+        catch { requireValue(false, 'Ungültige Word-Datei.'); }
+      }
+      attachment = { name, bytes };
+    }
+    recruiting.updateAd(req.user.id, req.params.id, description.trim(), attachment);
+    res.json({ ok: true });
+  });
+  router.post('/recruiting-jobs/:id/candidates/:key', ...write, (req, res) => {
+    recruiting.editCandidate(req.user.id, req.params.id, req.params.key, req.body?.values || {}, req.body?.remove === true);
+    res.json({ ok: true });
+  });
   router.post('/recruiting-jobs/:id/:action', ...write, (req, res) => {
     const { id, action } = req.params;
     requireValue(['start', 'run', 'pause'].includes(action), 'Unbekannte Job-Aktion.');

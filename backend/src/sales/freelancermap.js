@@ -39,7 +39,7 @@ async function openInbox(page, account) {
   await page.getByRole('textbox', { name: /Suche nach Namen, Betreff/ }).waitFor();
 }
 
-async function visitApplications(job, account, processApplication, finish) {
+async function visitApplications(job, account, processApplication) {
   const proxy = await require('../fibu/portal-proxy').portalProxy('freelancermap', { domains: ['freelancermap.de'] });
   let browser;
   try {
@@ -65,7 +65,6 @@ async function visitApplications(job, account, processApplication, finish) {
     let previousCount = 0;
     const markable = [];
     async function complete() {
-      await finish();
       for (const { url, id } of markable) {
         try {
           await page.goto(url, { waitUntil: 'domcontentloaded' });
