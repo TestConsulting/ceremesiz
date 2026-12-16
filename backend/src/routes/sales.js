@@ -11,13 +11,14 @@ function requireValue(valid, message) {
   if (!valid) throw Object.assign(new Error(message), { status:400 });
 }
 
-module.exports = function salesRoutes({ db, allowedOrigins, access }) {
+module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDrive, recruitingCompanyFor }) {
   const router = express.Router();
   const store = require('../sales/store')(db);
   const sources = require('../sales/sources')(db);
   const { portalVault } = require('../fibu/portal-vault');
   const vault = portalVault(db,process.env.SALES_PORTAL_KEY || process.env.FIBU_PORTAL_KEY || process.env.FIBU_TOKEN_KEY);
   const accessScope='sales';
+  const recruiting = require('../sales/recruiting-jobs')({ db, vault, drive: recruitingDrive });
   function portalSummary(key, editor) {
     const configured=vault.ids(accessScope).includes(key);
     const account=configured&&vault.ready&&editor?vault.get(accessScope,key):null;
@@ -29,6 +30,19 @@ module.exports = function salesRoutes({ db, allowedOrigins, access }) {
     req.salesAccess=access(req.user.email);
     if (req.method==='POST' && !req.salesAccess.edit) return res.status(403).json({error:'Der Vertriebspilot ist für dieses Konto schreibgeschützt.'});
     next();
+  });
+  router.use('/recruiting-jobs', (req, res, next) => {
+    if (!req.salesAccess.edit) return res.status(403).json({ error: 'Zugriff auf Freelancer-Jobs ist für dieses Konto gesperrt.' });
+    if (recruitingCompanyFor) recruitingCompanyFor(req.user);
+    next();
+  });
+  router.get('/recruiting-jobs', (req, res) => res.json(recruiting.list(req.user.id)));
+  router.post('/recruiting-jobs', ...write, (req, res) => res.status(201).json(recruiting.create(req.user.id, req.body || {})));
+  router.post('/recruiting-jobs/:id/:action', ...write, (req, res) => {
+    const { id, action } = req.params;
+    requireValue(['start', 'run', 'pause'].includes(action), 'Unbekannte Job-Aktion.');
+    recruiting.schedule(req.user.id, id, action);
+    res.status(202).json({ ok: true });
   });
   router.get('/sources', (req,res) => res.json({
     config:sources.getConfig(), definitions:sources.definitions, run:sources.recent(),

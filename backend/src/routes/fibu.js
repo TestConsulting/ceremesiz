@@ -16,6 +16,36 @@ module.exports=function fibuRoutes({db,allowedOrigins,config=loadConfig(),ms,por
   const companyFor=(config,user,id,options)=>rules.effective(id,baseCompanyFor(config,user,id,options));
   ms=ms||microsoft(config,config.mode==='cloud'?{vault:require('../fibu/token-vault').tokenVault(db),resolveOwner:store.primaryOwner}:{});
   const directMs=ms;ms=new Proxy(directMs,{get(target,key){const value=target[key];if(typeof value!=='function')return value;return (...args)=>{if(typeof args[0]==='number'&&typeof args[1]==='string')args[0]=store.primaryOwner(args[0],args[1]);return value.apply(target,args);};}});
+  if (config.mode === 'cloud' && directMs.recruitingDrive) {
+    const drive = directMs.recruitingDrive;
+    router.recruitingDrive = {
+      async check(owner, folder, workbook, etag) {
+        if (!ms.canWrite(owner, 'tc')) fail('TestConsulting-OneDrive ist nicht mit Schreibzugriff verbunden.', 409);
+        await drive.folder(owner, 'tc', folder);
+        const existing = (await drive.list(owner, 'tc', folder)).find(file => file.name.toLowerCase() === workbook.toLowerCase());
+        if (existing && (!etag || existing.eTag !== etag)) {
+          fail('Excel-Datei wurde außerhalb des Jobs geändert oder existiert bereits. Bitte Datei und Zielordner prüfen.', 409);
+        }
+      },
+      async cv(owner, folder, candidate, filename, bytes) {
+        const target = await drive.ensureFolder(owner, 'tc', folder, candidate);
+        const type = filename.endsWith('.pdf') ? 'application/pdf' :
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        try { await drive.putRecruitingFile(owner, target, filename, bytes, type); }
+        catch (error) { if (error.graphStatus !== 409) throw error; }
+      },
+      async xlsx(owner, folder, filename, bytes, type, etag) {
+        try {
+          const saved = await drive.putRecruitingFile(owner, folder, filename, bytes, type, etag);
+          return saved.eTag;
+        } catch (error) {
+          if ([409, 412].includes(error.graphStatus)) fail('Excel-Datei wurde außerhalb des Jobs geändert oder existiert bereits. Bitte Datei und Zielordner prüfen.', 409);
+          throw error;
+        }
+      },
+    };
+    router.recruitingCompanyFor = user => companyFor(config, user, 'tc');
+  }
   const portals=require('../fibu/portals').portals({db,store,execute:portalExecute});
   const worker=engine({store,config,ms,portals}),cloud=require('../fibu/cloud').cloudWorker({store,worker,ms});
   store.recover();

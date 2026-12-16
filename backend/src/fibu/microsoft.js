@@ -43,6 +43,7 @@ function microsoft(config,{vault=null,resolveOwner=o=>o}={}) {
     driveList:(o,c,p)=>require('./onedrive').oneDrive({graph,config}).list(o,c,p),
     driveFolder:(o,c,p)=>require('./onedrive').oneDrive({graph,config}).folder(o,c,p),
     driveDownload:(o,c,p)=>require('./onedrive').oneDrive({graph,config}).download(o,c,p),
+    recruitingDrive: require('./onedrive').oneDrive({graph,config}),
     async begin(o,c) {
       if(!authority) fail('Microsoft-App ist nicht konfiguriert.',503);
       const t=await fetchJson(authority+'/devicecode',form({client_id:m.clientId,scope:'offline_access User.Read Mail.ReadWrite.Shared'+(config.mode==='cloud'?' Files.ReadWrite':'')}));

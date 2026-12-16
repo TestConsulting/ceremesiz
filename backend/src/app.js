@@ -77,7 +77,7 @@ function createApp(options = {}) {
   app.use('/api/fibu-runner', fibu.runnerRouter);
   const taskBoard=require('./routes/task-board')(db,allowedOrigins);
   app.use('/api/task-board',taskBoard.router);
-  app.use('/api/sales', require('./routes/sales')({ db, allowedOrigins, access:salesAccess }));
+  app.use('/api/sales', require('./routes/sales')({ db, allowedOrigins, access:salesAccess, recruitingDrive:fibu.recruitingDrive, recruitingCompanyFor:fibu.recruitingCompanyFor }));
   app.use('/api/freelancers', require('./routes/freelancers')({
     db, allowedOrigins, secret: process.env.FREELANCER_RECORD_SECRET || secret,
     publicUrl: process.env.FREELANCER_FORM_URL,

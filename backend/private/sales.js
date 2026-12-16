@@ -25,7 +25,7 @@ async function viewSales(page) {
     main.innerHTML=head('tc','Vertrieb','Pilotzugriff erforderlich');
     return;
   }
-  const title={employees:'Master Templates',projects:'Projekte/Freigaben',settings:'Vertriebskonfig'}[page];
+  const title={employees:'Master Templates',projects:'Projekte/Freigaben',settings:'Vertriebskonfig',recruiting:'Freelancer'}[page];
   main.innerHTML=head('tc','Vertrieb',title)+'<div id="sales-error" role="alert"></div><div id="sales-body" class="sales-body"></div>'+
     '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
   const body=main.querySelector('#sales-body'), error=main.querySelector('#sales-error');
@@ -279,7 +279,44 @@ async function viewSales(page) {
     bind('sales-source-check',async()=>{await salesApi('/sources/check',{});await refresh();});
     await refresh();
   }
+  async function showRecruiting() {
+    const jobs = await salesApi('/recruiting-jobs');
+    if (!active()) return;
+    body.innerHTML = panel('freelancermap-Jobs',
+      '<button class="btn" type="button" id="recruit-refresh">Aktualisieren</button>' +
+      (jobs.length ? jobs.map(job => '<article class="panel"><h3>' + esc(job.name) + '</h3><p><strong>' +
+        esc(job.status) + '</strong> · ' + job.count + ' Bewerbungen</p><p>OneDrive · ' +
+        esc(job.folder + '/' + job.workbook) + '</p><p>Intervall ' + job.interval + ' Minuten' +
+        (job.last ? ' · Letzter Lauf ' + esc(new Date(job.last).toLocaleString('de-DE')) : '') +
+        (job.next ? ' · Nächster Lauf ' + esc(new Date(job.next).toLocaleString('de-DE')) : '') + '</p>' +
+        (job.issues.length ? '<ul>' + job.issues.map(issue => '<li>' + esc(issue) + '</li>').join('') + '</ul>' : '') +
+        '<div class="actions">' + [['start','Starten'],['run','Jetzt ausführen'],['pause','Pausieren']].map(([action,label]) =>
+          '<button class="btn" type="button" data-job="' + esc(job.id) + '" data-job-action="' + action + '">' +
+          label + '</button>').join('') + '</div></article>').join('') : '<p>Noch keine Jobs eingerichtet.</p>')) +
+      panel('Job einrichten', '<form id="recruit-create">' +
+        salesField('Jobname','name','text','',true) + salesField('freelancermap-Projektlink','project','url','',true) +
+        salesField('OneDrive-Ordner relativ zum TestConsulting-Stammordner','folder','text','',true) +
+        salesField('Intervall in Minuten (mindestens 15)','interval','number','60',true) +
+        salesField('Fachliche Suchbegriffe für den Abgleich, ein Begriff pro Zeile','requirements','textarea') +
+        '<button class="btn primary" type="submit">Job speichern</button></form>');
+    body.querySelector('#recruit-refresh').onclick = guard(showRecruiting);
+    submit('recruit-create', async fields => {
+      await salesApi('/recruiting-jobs', Object.fromEntries(fields));
+      await showRecruiting();
+    });
+    for (const control of body.querySelectorAll('[data-job-action]')) {
+      control.onclick = guard(async () => {
+        control.disabled = true;
+        try {
+          await salesApi('/recruiting-jobs/' + control.dataset.job + '/' + control.dataset.jobAction, {});
+          await showRecruiting();
+        } finally { control.disabled = false; }
+      });
+    }
+  }
+
   await guard(async()=>{
+    if(page==='recruiting')return showRecruiting();
     if(page==='employees')return showEmployees();
     if(page==='projects')return showProjects();
     return showSettings();

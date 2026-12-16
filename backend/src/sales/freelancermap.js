@@ -1,0 +1,142 @@
+const { chromium } = require('playwright');
+const { stat, readFile } = require('node:fs/promises');
+
+const origin = 'https://www.freelancermap.de';
+const inbox = origin + '/app/pobox/main';
+
+function projectUrl(input) {
+  try {
+    const url = new URL(input);
+    if (url.origin === origin && !url.username && !url.password && /^\/projekt\/[^/]+\/?$/.test(url.pathname)) {
+      return origin + url.pathname.replace(/\/$/, '');
+    }
+  } catch { /* Invalid project address. */ }
+  return null;
+}
+
+async function dismiss(page, name) {
+  const button = page.getByRole('button', { name, exact: true }).first();
+  if (await button.isVisible()) await button.click();
+}
+
+async function openInbox(page, account) {
+  await page.goto(inbox, { waitUntil: 'domcontentloaded' });
+  await dismiss(page, 'Nur notwendige Cookies');
+  const login = page.getByRole('button', { name: 'Anmelden', exact: true }).first();
+  const applications = page.getByRole('button', { name: /Eingegangene Bewerbungen/ }).first();
+  await login.or(applications).first().waitFor({ state: 'visible' });
+  if (await login.isVisible()) {
+    await login.click();
+    const password = page.locator('input[type=password]:visible').first();
+    await password.waitFor();
+    if (new URL(page.url()).origin !== origin) throw Error('Freelancermap meldet ein unerwartetes Anmeldeziel.');
+    await page.locator('input[type=email]:visible, input[autocomplete=username]:visible, input[name=email]:visible, input[name=username]:visible').first().fill(account.username);
+    await password.fill(account.password);
+    await password.press('Enter');
+    await applications.waitFor({ timeout: 20000 });
+  }
+  await applications.click();
+  await page.getByRole('textbox', { name: /Suche nach Namen, Betreff/ }).waitFor();
+}
+
+async function visitApplications(job, account, processApplication, finish) {
+  const proxy = await require('../fibu/portal-proxy').portalProxy('freelancermap', { domains: ['freelancermap.de'] });
+  let browser;
+  try {
+    browser = await chromium.launch({ timeout: 20000, chromiumSandbox: true, proxy: { server: proxy.url, bypass: '<-loopback>' } });
+    const context = await browser.newContext({ locale: 'de-DE', acceptDownloads: true, serviceWorkers: 'block' });
+    await context.routeWebSocket('**/*', socket => socket.close());
+    const page = await context.newPage();
+    page.setDefaultTimeout(9000);
+    page.on('dialog', dialog => dialog.dismiss().catch(() => {}));
+    await openInbox(page, account);
+    const previews = page.locator('.pobox-message-preview:visible');
+    const header = page.locator('.pobox-message-header:visible');
+    const search = page.getByRole('textbox', { name: /Suche nach Namen, Betreff/ });
+    const project = await context.newPage();
+    await project.goto(job.project, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    const title = await project.locator('h1:visible').first().innerText({ timeout: 10000 });
+    await project.close();
+    if (!title.trim()) throw Error('Projekttitel konnte nicht ermittelt werden.');
+    await search.fill(title.trim());
+    const matching = previews.filter({ has: page.locator('.headline').getByText(title.trim(), { exact: true }) });
+    await matching.first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+    const seen = new Set();
+    let previousCount = 0;
+    const markable = [];
+    async function complete() {
+      await finish();
+      for (const { url, id } of markable) {
+        try {
+          await page.goto(url, { waitUntil: 'domcontentloaded' });
+          await header.locator('a[href^="/projekt/"]').first().waitFor();
+          const href = await header.locator('a[href^="/projekt/"]').first().getAttribute('href');
+          if (projectUrl(new URL(href, origin)) !== job.project || new URL(page.url()).searchParams.get('id') !== id) {
+            throw Error('Konversation konnte nicht bestätigt werden.');
+          }
+          await dismiss(page, 'Verstanden');
+          const dropdown = page.locator('.pobox-message-container .dropdown-container')
+            .filter({ has: page.locator('.actions-dropdown [role=button]').getByText(/^(Markieren|Markierung .+)$/) });
+          await dropdown.locator(':scope > .dropdown').first().click();
+          const mark = dropdown.getByText('Markieren', { exact: true });
+          if (await mark.isVisible()) await mark.click();
+          await dropdown.getByText(/^Markierung (entfernen|aufheben|löschen)$/i).waitFor({ state: 'attached' });
+        } catch { job.issues.push('Bewerbung ' + id + ': Portalmarkierung konnte nicht bestätigt werden.'); }
+      }
+    }
+    for (let batch = 0; batch < 12; batch++) {
+      const count = await matching.count();
+      for (let i = previousCount; i < count; i++) {
+        const card = matching.nth(i);
+        const expected = await card.getAttribute('data-conversation-id');
+        if (!/^\d+$/.test(expected || '') || seen.has(expected)) continue;
+        await card.click();
+        await page.waitForURL(url => url.searchParams.get('id') === expected);
+        await header.locator('a[href^="/projekt/"]').first().waitFor();
+        const href = await header.locator('a[href^="/projekt/"]').first().getAttribute('href');
+        const id = new URL(page.url()).searchParams.get('id');
+        if (projectUrl(new URL(href, origin)) !== job.project || id !== expected) continue;
+        seen.add(id);
+        const name = (await header.locator('.profile .inner-left').first().innerText()).trim();
+        if (!name) throw Error('Bewerbername fehlt in einer Konversation.');
+        await dismiss(page, 'Verstanden');
+        const incoming = page.locator('.pobox-conversation-item-message.left:visible');
+        const messages = await incoming.locator('.pobox-conversation-card').allInnerTexts();
+        const attachments = await incoming.locator('.attachments-wrap [role=button], .attachments-wrap .pobox-tag.clickable').all();
+        const files = [];
+        for (const attachment of attachments) {
+          const label = (await attachment.innerText()).trim();
+          if (!/\.(pdf|docx)$/i.test(label)) continue;
+          files.push({ name: label, async download() {
+            const [file] = await Promise.all([
+              page.waitForEvent('download', { timeout: 12000 }), attachment.click(),
+            ]);
+            const path = await file.path();
+            if ((await stat(path)).size > 10 * 1024 * 1024) throw Error('Lebenslauf überschreitet 10 MB.');
+            return readFile(path);
+          } });
+        }
+        const url = page.url();
+        const processed = await processApplication({ id, name, messages, files, async reply(text) {
+          const input = page.locator('#pobox-reply-footer-textarea');
+          await input.click();
+          await input.fill(text);
+          await page.locator('.pobox-message-footer .send-reply:visible').click();
+          await page.locator('.pobox-conversation-item-message.right').getByText(text, { exact: true }).waitFor();
+        } });
+        if (processed) markable.push({ url, id });
+      }
+      if (!count) return complete();
+      previousCount = count;
+      await matching.last().scrollIntoViewIfNeeded();
+      const grew = await matching.nth(count).waitFor({ state: 'visible', timeout: 1200 }).then(() => true, () => false);
+      if (!grew) return complete();
+    }
+    throw Error('Die Bewerbungsliste konnte in diesem Lauf nicht vollständig gelesen werden.');
+  } finally {
+    try { await browser?.close(); }
+    finally { await proxy.close(); }
+  }
+}
+
+module.exports = { projectUrl, visitApplications };
