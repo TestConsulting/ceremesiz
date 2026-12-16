@@ -1,7 +1,7 @@
 const db = require('./db');
 
 const groupIds = ['holding', 'immo', 'tc', 'ppt'];
-const itemIds = ['dashboard', 'board', 'holding', 'konto', 'rente', 'portfolio', 'rendite', 'vertrieb', 'marketing', 'ppt', 'fibu-tc', 'fibu-immo', 'fibu-holding', 'freelancer-inbox', 'freelancer-akten', 'freelancer-vertraege', 'vertrieb-master', 'vertrieb-projekte', 'vertrag-rahmen', 'vertrag-projekt', 'vertrag-leistung'];
+const itemIds = ['dashboard', 'board', 'holding', 'konto', 'rente', 'portfolio', 'rendite', 'vertrieb', 'marketing', 'ppt', 'fibu-tc', 'fibu-immo', 'fibu-holding', 'freelancer-inbox', 'freelancer-akten', 'freelancer-vertraege', 'vertrieb-master', 'vertrieb-projekte', 'vertrieb-freelancer', 'vertrag-rahmen', 'vertrag-projekt', 'vertrag-leistung'];
 const defaultSettings = { color: '#b36b10', groups: {}, items: {} };
 
 function getSettings() {
@@ -19,7 +19,7 @@ function validEntries(entries, ids) {
 }
 
 const defaultParents = {
-  'vertrieb-master': 'vertrieb', 'vertrieb-projekte': 'vertrieb', 'vertrag-rahmen': 'freelancer-vertraege',
+  'vertrieb-master': 'vertrieb', 'vertrieb-projekte': 'vertrieb', 'vertrieb-freelancer': 'vertrieb', 'vertrag-rahmen': 'freelancer-vertraege',
   'vertrag-projekt': 'freelancer-vertraege', 'vertrag-leistung': 'freelancer-vertraege',
 };
 

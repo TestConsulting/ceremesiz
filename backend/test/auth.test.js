@@ -110,8 +110,8 @@ test('Seitenleisten-Einstellungen sind geschützt, gemeinsam und gegen veraltete
   const secondCookie = cookieOf(secondLogin);
   const initial = await (await fetch(url, { headers: { Cookie: firstCookie } })).json();
   assert.strictEqual(initial.revision, 0);
-  const settings = { ...initial, color: '#123456', items: { konto: { name: 'Konten', beta: true } }, groups: { holding: { name: 'Gruppe', beta: true } },
-    layout: { 'vertrieb-master': { parent: 'group-tc', order: 12, hidden: false } } };
+  const settings = { ...initial, color: '#123456', items: { konto: { name: 'Konten', beta: true }, 'vertrieb-freelancer': { name: 'Freelancer', beta: false } }, groups: { holding: { name: 'Gruppe', beta: true } },
+    layout: { 'vertrieb-master': { parent: 'group-tc', order: 12, hidden: false }, 'vertrieb-freelancer': { parent: 'vertrieb', order: 30, hidden: true } } };
   const request = (body, csrf = firstBody.csrfToken) => fetch(url, {
     method: 'PUT', headers: { Cookie: firstCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
     body: JSON.stringify(body),

@@ -983,7 +983,7 @@ function renderNav(r){
   if(previous.length)saveNavFold(previous);
   const branch=parent=>NAV_PAGES.filter(page=>{
     const entry=navPosition(page);
-    return entry.parent===parent&&!entry.hidden&&(BOOT.salesPilot||!['vertrieb-master','vertrieb-projekte'].includes(page.id));
+    return entry.parent===parent&&!entry.hidden&&(BOOT.salesPilot||!['vertrieb-master','vertrieb-projekte','vertrieb-freelancer'].includes(page.id));
   }).sort((a,b)=>navPosition(a).order-navPosition(b).order).map(page=>{
     const children=branch(page.id);
     return sidebarLink(page.id,page.name,r,parent==='')+(children?'<div class="nav-children">'+children+'</div>':'');
