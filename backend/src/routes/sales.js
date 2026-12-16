@@ -141,6 +141,28 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     }
     res.json({ configured:true, username:stored.username, version:stored.version });
   });
+  let loginCheckRunning = false;
+  router.post('/sources/freelancermap/login-check', ...write, async (req, res) => {
+    if (loginCheckRunning) return res.status(409).json({ error:'Ein Freelancermap-Login-Test läuft bereits.' });
+    const account = vault.get(accessScope, 'freelancermap');
+    if (!account) return res.status(409).json({ error:'Bitte zuerst den Freelancermap-Zugang speichern.' });
+    loginCheckRunning = true;
+    const send = (type, message) => {
+      if (!res.destroyed) res.write(JSON.stringify({ type, message }) + '\n');
+    };
+    try {
+      res.type('application/x-ndjson').set('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+      send('step', 'Der verschlüsselt gespeicherte Freelancermap-Zugang wurde geladen.');
+      await require('../sales/freelancermap').checkLogin(account, message => send('step', message));
+      send('success', 'Anmeldung erfolgreich. Die Ansicht für eingegangene Bewerbungen ist erreichbar.');
+    } catch (error) {
+      send('error', error.status === 422 ? error.message : 'Der Login-Test konnte nicht abgeschlossen werden.');
+    } finally {
+      loginCheckRunning = false;
+      res.end();
+    }
+  });
   router.post('/sources/check',...write,(req,res) => res.status(202).json({id:sources.start()}));
   router.get('/employees', (req,res) => res.json(store.listEmployees()));
   router.post('/employees',...write,(req,res) => {

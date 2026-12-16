@@ -243,6 +243,9 @@ async function viewSales(page) {
             (account.configured?'<p class="muted">Passwort leer lassen, um das gespeicherte Passwort zu behalten.</p>':'')+
             '<button class="btn primary" type="submit">Zugang speichern</button><p role="status" data-credential-saved hidden></p></form>':
             '<p>'+(BOOT.salesEditor?'Der Schlüssel für die verschlüsselte Speicherung fehlt.':'Zugänge können von berechtigten Konten bearbeitet werden.')+'</p>')+
+          (key==='freelancermap' && BOOT.salesEditor && account.configured ?
+            salesButton('Login testen','id="sales-login-check"') + '<section id="sales-login-trace" aria-label="Login-Protokoll" hidden>' +
+            '<ol></ol><p role="status"></p></section>' : '') +
           '<p><a href="'+esc(source.url)+'" target="_blank" rel="noopener noreferrer">Portal öffnen ↗</a></p></details>';
       }).join(''))+
       panel('Erreichbarkeit der Portale',salesButton('Quellen prüfen','id="sales-source-check"')+'<div id="sales-source-run" aria-live="polite"></div>');
@@ -260,6 +263,42 @@ async function viewSales(page) {
         }
       });
     }
+    bind('sales-login-check', async () => {
+      const button = body.querySelector('#sales-login-check');
+      const trace = body.querySelector('#sales-login-trace');
+      const list = trace.querySelector('ol');
+      const status = trace.querySelector('[role=status]');
+      trace.hidden = false;
+      list.replaceChildren();
+      status.textContent = 'Login-Test läuft …';
+      button.disabled = true;
+      try {
+        const response = await fetch('/api/sales/sources/freelancermap/login-check', {
+          method:'POST', headers:{ 'Content-Type':'application/json', 'X-CSRF-Token':BOOT.csrfToken }, body:'{}',
+        });
+        if (!response.ok) throw Error((await response.json()).error || 'Login-Test fehlgeschlagen.');
+        let pending = '';
+        let finished = false;
+        for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+          const lines = (pending + chunk).split('\n');
+          pending = lines.pop();
+          for (const line of lines) {
+            if (!line) continue;
+            const { type, message } = JSON.parse(line);
+            if (type === 'step') {
+              const item = document.createElement('li');
+              item.textContent = message;
+              list.append(item);
+            } else {
+              status.textContent = message;
+              finished = true;
+            }
+          }
+        }
+        if (!finished) throw Error('Verbindung zum Login-Test wurde unterbrochen.');
+      } catch (failure) { status.textContent = failure.message; }
+      finally { button.disabled = false; }
+    });
     submit('sales-sources',async f=>{
       await salesApi('/sources',{revision:config.revision,sources:f.getAll('source'),
         keywords:f.get('keywords').split(/[,\n]/).map(x=>x.trim()).filter(Boolean),

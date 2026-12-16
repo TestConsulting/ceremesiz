@@ -19,10 +19,11 @@ async function dismiss(page, name) {
   if (await button.isVisible()) await button.click();
 }
 
-async function openInbox(page, account, step) {
+async function openInbox(page, account, step, report = () => {}) {
   step('Freelancermap-Postfach konnte vom Server nicht geladen werden.');
   await page.goto(inbox, { waitUntil: 'domcontentloaded' });
   await dismiss(page, 'Nur notwendige Cookies');
+  report('Freelancermap wurde geöffnet.');
   const login = page.getByRole('button', { name: 'Anmelden', exact: true }).filter({ visible:true }).first();
   const password = page.locator('input[type=password]:visible').first();
   const applications = page.getByRole('button', { name: /Eingegangene Bewerbungen/ }).filter({ visible:true }).first();
@@ -47,6 +48,7 @@ async function openInbox(page, account, step) {
       step('Die gespeicherten Zugangsdaten konnten nicht unverändert in das Freelancermap-Formular übernommen werden.');
       throw Error('Freelancermap-Anmeldefelder stimmen nicht mit dem gespeicherten Zugang überein.');
     }
+    report('Die Login-Felder stimmen mit dem gespeicherten Zugang überein.');
     const loginPath = new URL(page.url()).pathname;
     step('Nach der Freelancermap-Anmeldung wurde die Bewerbungsliste nicht angezeigt. Zugangsdaten und mögliche Sicherheitsabfragen prüfen.');
     const submit = form.getByRole('button', { name:'Anmelden', exact:true });
@@ -59,6 +61,7 @@ async function openInbox(page, account, step) {
           await page.goto(inbox, { waitUntil:'domcontentloaded' });
         }
       }
+      report('Anmeldung abgesendet. Warte auf die Portalantwort.');
       await applications.waitFor({ timeout:20000 });
     } catch (failure) {
       const visibleText = await page.locator('body').innerText({ timeout:1500 }).catch(() => '');
@@ -74,12 +77,13 @@ async function openInbox(page, account, step) {
       throw failure;
     }
   }
+  report('Das Portal hat das Postfach freigegeben.');
   step('Die eingegangenen Bewerbungen konnten im Freelancermap-Postfach nicht geöffnet werden.');
   await applications.click();
   await page.getByPlaceholder(/Suche nach Namen, Betreff/).waitFor();
 }
 
-async function visitApplications(job, account, processApplication) {
+async function withInbox(account, report, work) {
   let proxy;
   let browser;
   let failureMessage = 'Die Netzwerkverbindung für den Freelancermap-Abruf konnte nicht vorbereitet werden.';
@@ -93,7 +97,23 @@ async function visitApplications(job, account, processApplication) {
     const page = await context.newPage();
     page.setDefaultTimeout(9000);
     page.on('dialog', dialog => dialog.dismiss().catch(() => {}));
-    await openInbox(page, account, step);
+    report('Serverbrowser gestartet.');
+    await openInbox(page, account, step, report);
+    return await work(page, context, step);
+  } catch (cause) {
+    throw Object.assign(new Error(failureMessage, { cause }), { status: 422 });
+  } finally {
+    try { await browser?.close(); }
+    finally { await proxy?.close(); }
+  }
+}
+
+async function checkLogin(account, report) {
+  await withInbox(account, report, async () => {});
+}
+
+async function visitApplications(job, account, processApplication) {
+  return withInbox(account, () => {}, async (page, context, step) => {
     const previews = page.locator('.pobox-message-preview:visible');
     const header = page.locator('.pobox-message-header:visible');
     const search = page.getByPlaceholder(/Suche nach Namen, Betreff/);
@@ -178,12 +198,7 @@ async function visitApplications(job, account, processApplication) {
       if (!grew) return complete();
     }
     throw Error('Die Bewerbungsliste konnte in diesem Lauf nicht vollständig gelesen werden.');
-  } catch (cause) {
-    throw Object.assign(new Error(failureMessage, { cause }), { status: 422 });
-  } finally {
-    try { await browser?.close(); }
-    finally { await proxy?.close(); }
-  }
+  });
 }
 
-module.exports = { projectUrl, visitApplications };
+module.exports = { projectUrl, visitApplications, checkLogin };

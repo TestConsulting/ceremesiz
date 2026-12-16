@@ -79,6 +79,24 @@ test('Angemeldete Konten teilen sich Vertrieb und Aufgabenboard', async () => {
     assert.deepEqual(freshVault.get('sales','freelancermap'),{
       username:changedAccess.username.trim(),password:changedAccess.password,version:3,
     });
+    const checkPath = '/api/sales/sources/freelancermap/login-check';
+    assert.equal((await post(checkPath,{},false)).status,403);
+    const portal = require('../src/sales/freelancermap');
+    const checkLogin = portal.checkLogin;
+    let verifiedAccount;
+    portal.checkLogin = async (account, report) => {
+      verifiedAccount = account;
+      report('Testschritt');
+    };
+    try {
+      const check = await post(checkPath,{});
+      assert.equal(check.status,200);
+      assert.match(check.headers.get('content-type'),/^application\/x-ndjson/);
+      const trace = (await check.text()).trim().split('\n').map(line=>JSON.parse(line));
+      assert.deepEqual(trace.map(event=>event.type),['step','step','success']);
+      assert.deepEqual(verifiedAccount,freshVault.get('sales','freelancermap'));
+      assert.ok(!JSON.stringify(trace).includes(changedAccess.password.trim()));
+    } finally { portal.checkLogin = checkLogin; }
     const publicSettings=await (await fetch(origin+'/api/sales/sources',{headers:{cookie:other.cookie}})).json();
     assert.deepEqual(publicSettings.credentials.freelancermap,{configured:true,username:'',version:0});
     const edit=await fetch(url,{method:'POST',headers:{cookie:other.cookie,'Content-Type':'application/json','X-CSRF-Token':other.csrf},
