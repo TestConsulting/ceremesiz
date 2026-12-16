@@ -66,7 +66,7 @@ async function openInbox(page, account, step) {
   }
   step('Die eingegangenen Bewerbungen konnten im Freelancermap-Postfach nicht geöffnet werden.');
   await applications.click();
-  await page.getByRole('textbox', { name: /Suche nach Namen, Betreff/ }).waitFor();
+  await page.getByPlaceholder(/Suche nach Namen, Betreff/).waitFor();
 }
 
 async function visitApplications(job, account, processApplication) {
@@ -86,7 +86,7 @@ async function visitApplications(job, account, processApplication) {
     await openInbox(page, account, step);
     const previews = page.locator('.pobox-message-preview:visible');
     const header = page.locator('.pobox-message-header:visible');
-    const search = page.getByRole('textbox', { name: /Suche nach Namen, Betreff/ });
+    const search = page.getByPlaceholder(/Suche nach Namen, Betreff/);
     step('Die Freelancermap-Projektseite konnte nicht geöffnet oder der Projekttitel nicht gelesen werden.');
     const project = await context.newPage();
     await project.goto(job.project, { waitUntil: 'domcontentloaded', timeout: 20000 });
