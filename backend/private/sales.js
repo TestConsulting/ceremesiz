@@ -27,7 +27,7 @@ async function viewSales(page) {
   }
   const title={employees:'Master Templates',projects:'Projekte/Freigaben',settings:'Vertriebskonfig',recruiting:'Freelancer','recruiting-config':'freelancermap-Konfig'}[page];
   main.innerHTML=head('tc','Vertrieb',title)+'<div id="sales-error" role="alert"></div><div id="sales-body" class="sales-body"></div>'+
-    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job[data-saved]{border-color:#087542;background:#eef8f1}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table textarea[data-candidate-field=reason]{min-width:27rem;min-height:5rem;field-sizing:content;resize:vertical;line-height:1.55}.recruiting-table tr[data-update]{background:#fff4d9}.recruiting-table tr[data-update]:hover{background:#ffedc3}.recruiting-job-head{display:flex;align-items:flex-start;gap:.55rem}.recruiting-job-head h3{flex:1}.recruiting-edit{min-width:2.1rem;padding:.2rem .4rem}.recruiting-delete{display:grid;place-items:center;width:2.25rem;height:2.25rem;color:#a52a32}.recruiting-delete svg{width:1.15rem;height:1.15rem}.recruiting-delete:hover{background:#fce8e9;border-color:#dcacb0}.recruiting-delete-dialog{max-width:min(28rem,calc(100vw - 2rem));padding:1.3rem;border:1px solid var(--line);border-radius:12px}.recruiting-delete-dialog::backdrop{background:rgba(15,27,34,.55)}.recruiting-delete-dialog .actions{justify-content:flex-end;gap:.45rem}.recruiting-delete-dialog .recruiting-confirm-delete{background:#a52a32;color:#fff;border-color:#a52a32}.recruiting-unread{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .25rem;border-radius:999px;background:#066449;color:#fff;font-size:.75rem;font-weight:700}.recruiting-unread[hidden]{display:none}.recruiting-row-actions{display:inline-flex;gap:.3rem;white-space:nowrap}.recruiting-row-actions .btn{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0}.recruiting-row-actions svg{width:1rem;height:1rem}.recruiting-update{display:block;color:#765100;font-weight:650;font-size:.78rem;margin-bottom:.3rem}.recruiting-row-actions .recruiting-ack{width:auto;padding:0 .45rem;font-size:.75rem;white-space:nowrap}.recruiting-detail-head{display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem}.recruiting-column-handle{cursor:grab;align-self:center}.recruiting-column-row[data-drop]{outline:2px solid #087542;border-radius:.35rem}.recruiting-communication{color:#765100;font-weight:650;white-space:nowrap}.recruiting-column-row{display:grid;grid-template-columns:auto minmax(8rem,1fr) minmax(12rem,2fr) auto auto;gap:.55rem;align-items:end;border-bottom:1px solid var(--line);padding:.6rem 0}@media(max-width:720px){.recruiting-column-row{grid-template-columns:1fr}}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
+    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job[data-saved]{border-color:#087542;background:#eef8f1}.recruiting-job progress{display:block;width:100%;height:.65rem;accent-color:#087542}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table textarea[data-candidate-field=reason]{min-width:27rem;min-height:5rem;field-sizing:content;resize:vertical;line-height:1.55}.recruiting-table tr[data-update]{background:#fff4d9}.recruiting-table tr[data-update]:hover{background:#ffedc3}.recruiting-job-head{display:flex;align-items:flex-start;gap:.55rem}.recruiting-job-head h3{flex:1}.recruiting-edit{min-width:2.1rem;padding:.2rem .4rem}.recruiting-delete{display:grid;place-items:center;width:2.25rem;height:2.25rem;color:#a52a32}.recruiting-delete svg{width:1.15rem;height:1.15rem}.recruiting-delete:hover{background:#fce8e9;border-color:#dcacb0}.recruiting-delete-dialog{max-width:min(28rem,calc(100vw - 2rem));padding:1.3rem;border:1px solid var(--line);border-radius:12px}.recruiting-delete-dialog::backdrop{background:rgba(15,27,34,.55)}.recruiting-delete-dialog .actions{justify-content:flex-end;gap:.45rem}.recruiting-delete-dialog .recruiting-confirm-delete{background:#a52a32;color:#fff;border-color:#a52a32}.recruiting-unread{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .25rem;border-radius:999px;background:#066449;color:#fff;font-size:.75rem;font-weight:700}.recruiting-unread[hidden]{display:none}.recruiting-row-actions{display:inline-flex;gap:.3rem;white-space:nowrap}.recruiting-row-actions .btn{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0}.recruiting-row-actions svg{width:1rem;height:1rem}.recruiting-update{display:block;color:#765100;font-weight:650;font-size:.78rem;margin-bottom:.3rem}.recruiting-row-actions .recruiting-ack{width:auto;padding:0 .45rem;font-size:.75rem;white-space:nowrap}.recruiting-detail-head{display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem}.recruiting-column-handle{cursor:grab;align-self:center}.recruiting-column-row[data-drop]{outline:2px solid #087542;border-radius:.35rem}.recruiting-communication{color:#765100;font-weight:650;white-space:nowrap}.recruiting-column-row{display:grid;grid-template-columns:auto minmax(8rem,1fr) minmax(12rem,2fr) auto auto;gap:.55rem;align-items:end;border-bottom:1px solid var(--line);padding:.6rem 0}@media(max-width:720px){.recruiting-column-row{grid-template-columns:1fr}}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
   const body=main.querySelector('#sales-body'), error=main.querySelector('#sales-error');
   const active=()=>curRoute===route && body.isConnected;
   const guard=fn=>async e=>{
@@ -341,6 +341,21 @@ async function viewSales(page) {
     catch { return []; }
   };
 
+  const recruitingRunTime = new Intl.DateTimeFormat('de-DE', {
+    day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit', timeZone:'Europe/Berlin',
+  });
+
+  function recruitingJobStatus(job) {
+    const activity = job.status === 'Läuft' ? 'Freelancermap wird geprüft …' :
+      job.status === 'Geplant' ? 'Wartet auf den Start …' : '';
+    const label = { 'Läuft':'In Arbeit', 'Hinweise prüfen':'Abgeschlossen · Hinweise prüfen' }[job.status] || job.status;
+    return '<p><strong>' + esc(label) + '</strong> · ' + job.count + ' Bewerbungen</p><p>Intervall ' + job.interval + ' Minuten' +
+        (job.last ? ' · Letzter Lauf ' + esc(recruitingRunTime.format(job.last).replace(',', '')) : '') +
+        (job.next && !activity ? ' · Next Run at ' + esc(recruitingRunTime.format(job.next).replace(',', '')) : '') + '</p>' +
+        (activity ? '<p>' + activity + '</p><progress aria-label="' + activity + '"></progress>' : '') +
+        (job.issues.length ? '<ul>' + job.issues.map(issue => '<li>' + esc(issue) + '</li>').join('') + '</ul>' : '');
+  }
+
   async function showRecruiting({ savedId, notice } = {}) {
     const liveJobs = await salesApi('/recruiting-jobs');
     const jobs = [...liveJobs, ...recruitingExamples.filter(example => !archivedExamples().includes(example.id)).map(example => ({
@@ -360,11 +375,8 @@ async function viewSales(page) {
         '<button type="button" class="btn recruiting-edit recruiting-delete" data-archive-recruit="' + esc(job.id) +
         '" aria-label="Job entfernen" title="Job entfernen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
         'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/></svg></button>' + '</div><p><strong>' +
-        esc(job.status) + '</strong> · ' + job.count + ' Bewerbungen</p><p>Intervall ' + job.interval + ' Minuten' +
-        (job.last ? ' · Letzter Lauf ' + esc(new Date(job.last).toLocaleString('de-DE')) : '') +
-        (job.next ? ' · Nächster Lauf ' + esc(new Date(job.next).toLocaleString('de-DE')) : '') + '</p>' +
-        (job.issues.length ? '<ul>' + job.issues.map(issue => '<li>' + esc(issue) + '</li>').join('') + '</ul>' : '') +
+        '<path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/></svg></button>' + '</div><div data-recruit-status="' + esc(job.id) + '">' +
+        recruitingJobStatus(job) + '</div>' +
         '<div class="actions"><button type="button" class="btn primary" data-open-recruit="' + esc(job.id) +
         '">Bewerbungen und Ausschreibung</button>' + (job.demo ? '' : [['start','Starten'],['run','Jetzt ausführen'],['pause','Pausieren']].map(([action,label]) =>
           '<button class="btn" type="button" data-job="' + esc(job.id) + '" data-job-action="' + action + '">' +
@@ -423,12 +435,37 @@ async function viewSales(page) {
         } finally { remove.disabled = false; }
       });
     }
+    const listView = body.querySelector('.recruiting-layout');
+    const statusPanels = new Map(Array.from(listView.querySelectorAll('[data-recruit-status]'),
+      panel => [panel.dataset.recruitStatus, panel]));
+    let statusRequest = 0;
+    async function refreshJobStatus() {
+      const request = ++statusRequest;
+      const currentJobs = await salesApi('/recruiting-jobs');
+      if (request !== statusRequest || !active() || !listView.isConnected) return;
+      for (const job of currentJobs) {
+        const status = statusPanels.get(job.id);
+        if (!status) continue;
+        const html = recruitingJobStatus(job);
+        if (status.dataset.rendered !== html) {
+          status.innerHTML = html;
+          status.dataset.rendered = html;
+        }
+      }
+    }
+    async function pollJobStatus() {
+      if (!active() || !listView.isConnected) return;
+      try { await refreshJobStatus(); }
+      catch { /* Retry on the next poll. */ }
+      if (active() && listView.isConnected) setTimeout(pollJobStatus, 4000);
+    }
+    setTimeout(pollJobStatus, 4000);
     for (const control of body.querySelectorAll('[data-job-action]')) {
       control.onclick = guard(async () => {
         control.disabled = true;
         try {
           await salesApi('/recruiting-jobs/' + control.dataset.job + '/' + control.dataset.jobAction, {});
-          await showRecruiting();
+          await refreshJobStatus();
         } finally { control.disabled = false; }
       });
     }
