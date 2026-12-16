@@ -3,6 +3,7 @@ const { stat, readFile } = require('node:fs/promises');
 
 const origin = 'https://www.freelancermap.de';
 const inbox = origin + '/app/pobox/main';
+const verificationHosts = ['www.google.com', 'www.gstatic.com', 'recaptcha.google.com'];
 
 function projectUrl(input) {
   try {
@@ -55,13 +56,13 @@ async function openInbox(page, account, step, report = () => {}) {
     try {
       if (await submit.count() === 1) await submit.click();
       else await passwordField.press('Enter');
+      report('Anmeldung abgesendet. Warte auf die Portalantwort.');
       if (loginPath === '/login') {
         await page.waitForURL(url => url.origin === origin && url.pathname !== '/login', { timeout:20000 });
         if (new URL(page.url()).pathname !== new URL(inbox).pathname) {
           await page.goto(inbox, { waitUntil:'domcontentloaded' });
         }
       }
-      report('Anmeldung abgesendet. Warte auf die Portalantwort.');
       await applications.waitFor({ timeout:20000 });
     } catch (failure) {
       const visibleText = await page.locator('body').innerText({ timeout:1500 }).catch(() => '');
@@ -89,10 +90,26 @@ async function withInbox(account, report, work) {
   let failureMessage = 'Die Netzwerkverbindung für den Freelancermap-Abruf konnte nicht vorbereitet werden.';
   const step = message => { failureMessage = message; };
   try {
-    proxy = await require('../fibu/portal-proxy').portalProxy('freelancermap', { domains: ['freelancermap.de'] });
+    proxy = await require('../fibu/portal-proxy').portalProxy('freelancermap', {
+      domains:['freelancermap.de'], proxyResourceHosts:verificationHosts,
+    });
     step('Der Serverbrowser für Freelancermap konnte nicht gestartet oder eingerichtet werden.');
     browser = await chromium.launch({ timeout: 20000, chromiumSandbox: true, proxy: { server: proxy.url, bypass: '<-loopback>' } });
     const context = await browser.newContext({ locale: 'de-DE', acceptDownloads: true, serviceWorkers: 'block' });
+    const loadedVerificationHosts = new Set();
+    await context.route(url => verificationHosts.includes(url.hostname), async route => {
+      const url = new URL(route.request().url());
+      if (url.protocol !== 'https:' || !url.pathname.startsWith('/recaptcha/')) return route.abort();
+      await route.continue();
+    });
+    context.on('response', response => {
+      const url = new URL(response.url());
+      if (response.ok() && verificationHosts.includes(url.hostname) && url.pathname.startsWith('/recaptcha/') &&
+          !loadedVerificationHosts.has(url.hostname)) {
+        loadedVerificationHosts.add(url.hostname);
+        report('Portalsicherheitsprüfung geladen (' + url.hostname + ').');
+      }
+    });
     await context.routeWebSocket('**/*', socket => socket.close());
     const page = await context.newPage();
     page.setDefaultTimeout(9000);

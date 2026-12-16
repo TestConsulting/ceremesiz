@@ -6,7 +6,9 @@ async function portalProxy(provider,definition,{resolve=host=>dns.lookup(host,{a
  server.on('connection',socket=>{sockets.add(socket);socket.on('error',()=>socket.destroy());socket.on('close',()=>sockets.delete(socket));});
  server.on('connect',async(req,client,head)=>{
   try{
-   const target=new URL('https://'+req.url);if(target.port&&target.port!=='443')throw Error();allowedUrl(provider,target.href,definition);
+   const target=new URL('https://'+req.url);if(target.port&&target.port!=='443')throw Error();
+   const resource=definition.proxyResourceHosts?.includes(target.hostname);
+   allowedUrl(provider,target.href,resource?{domains:[target.hostname],exactHosts:true}:definition);
    const addresses=await resolve(target.hostname);if(!addresses.length||addresses.some(a=>!require('./portal-browser').publicAddress(a.address)))throw Error();
    if(client.destroyed)return;
    const address=addresses.find(a=>net.isIP(a.address)===4)||addresses[0],upstream=dial({host:address.address,port:443});sockets.add(upstream);
