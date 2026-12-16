@@ -299,28 +299,64 @@ async function viewSales(page) {
     return payload;
   }
 
+  const recruitingExamples = [
+    {
+      id:'test-dba', name:'Senior Datenbankadministrator · Db2 / PostgreSQL', interval:60,
+      status:'Testjob', description:'Für ein hybrides Projekt in Neuss suchen wir Unterstützung im Datenbankbetrieb. Zum Auftrag gehören Administration, Performance-Analyse und Wiederherstellungstests. Einsatz mit zwei Tagen vor Ort pro Woche.',
+      requirements:['IBM Db2 LUW','PostgreSQL','Backup','Performance-Tuning'],
+      candidates:[
+        { id:'dba-1', name:'Mara Beispiel', remote:95, onsite:110, available:'Ab 01.02.2027', cost:95, sale:115,
+          feedback:'Relevante Db2-Projekte', meeting:'Ja', next:'Fachgespräch vereinbaren', signal:'Grün', fit:10,
+          reason:'Db2 LUW, PostgreSQL, Backup und Performance-Tuning im Projektprofil belegt.', documents:[] },
+        { id:'dba-2', name:'Leon Muster', remote:88, cost:88, sale:108, available:'Offen',
+          meeting:'Nein', next:'Vor-Ort-Satz und Verfügbarkeit klären', signal:'Gelb', fit:8,
+          reason:'PostgreSQL, Backup und Performance-Tuning belegt. Db2 LUW offen.', documents:[] },
+        { id:'dba-3', name:'Nora Testmann', remote:104, onsite:122, available:'Ab 15.02.2027', meeting:'Nein',
+          next:'Db2-Erfahrung klären', signal:'Gelb', fit:5, reason:'PostgreSQL und Backup belegt. Schwerpunkt Oracle.', documents:[] },
+      ],
+    },
+    {
+      id:'test-infrastruktur', name:'IT Infrastructure & User Services Manager', interval:120,
+      status:'Testjob', description:'Gesucht wird eine Projektleitung für den Betrieb von Microsoft 365 und die Modernisierung des Arbeitsplatzes. Aufgaben sind die Koordination des Service Desks und die Einführung von Intune. Hybrider Einsatz mit wöchentlichem Termin in Düsseldorf.',
+      requirements:['Microsoft 365','Intune','Entra ID','ITIL'],
+      candidates:[
+        { id:'it-1', name:'Elif Beispiel', remote:105, onsite:125, available:'Ab 18.01.2027', cost:105, sale:130,
+          feedback:'Erfahrung in zwei vergleichbaren Rollouts', meeting:'Ja', next:'Technisches Gespräch', signal:'Grün', fit:10,
+          reason:'Microsoft 365, Intune, Entra ID und ITIL aus vergleichbaren Rollouts.', documents:[] },
+        { id:'it-2', name:'Jonas Muster', remote:90, onsite:108, available:'Ab 01.02.2027', cost:90, sale:115,
+          meeting:'Nein', next:'Profil intern besprechen', signal:'Grün', fit:8,
+          reason:'Microsoft 365, Intune und ITIL belegt. Entra ID noch offen.', documents:[] },
+        { id:'it-3', name:'Lina Testfeld', onsite:118, available:'Ab 01.03.2027', meeting:'Nein', next:'Remote-Satz erfragen',
+          signal:'Gelb', fit:5, reason:'Microsoft 365 und ITIL belegt. Intune und Entra ID noch offen.', documents:[] },
+        { id:'it-4', name:'Tobias Beispieldorf', remote:92, onsite:110, available:'Nach Absprache', meeting:'Nein',
+          next:'Frühesten Starttermin klären', signal:'Gelb', fit:3, reason:'ITIL belegt. Schwerpunkt Netzwerkinfrastruktur.', documents:[] },
+      ],
+    },
+  ];
+
   async function showRecruiting() {
-    const jobs = await salesApi('/recruiting-jobs');
+    const liveJobs = await salesApi('/recruiting-jobs');
+    const jobs = [...liveJobs, ...recruitingExamples.map(example => ({
+      ...example, count: example.candidates.length, issues: [], demo: true,
+    }))];
     if (!active()) return;
     body.innerHTML = '<div class="recruiting-layout">' + panel('freelancermap-Jobs',
-      '<div class="recruiting-toolbar"><button class="btn" type="button" id="recruit-refresh">Aktualisieren</button>' +
-      '<button class="btn" type="button" id="recruit-demo">Beispiel mit 2 Bewerbungen ansehen</button></div>' +
-      (jobs.length ? jobs.map(job => '<article class="recruiting-job"><h3>' + esc(job.name) + '</h3><p><strong>' +
+      '<div class="recruiting-toolbar"><button class="btn" type="button" id="recruit-refresh">Aktualisieren</button></div>' +
+      jobs.map(job => '<article class="recruiting-job"><h3>' + esc(job.name) + '</h3><p><strong>' +
         esc(job.status) + '</strong> · ' + job.count + ' Bewerbungen</p><p>Intervall ' + job.interval + ' Minuten' +
         (job.last ? ' · Letzter Lauf ' + esc(new Date(job.last).toLocaleString('de-DE')) : '') +
         (job.next ? ' · Nächster Lauf ' + esc(new Date(job.next).toLocaleString('de-DE')) : '') + '</p>' +
         (job.issues.length ? '<ul>' + job.issues.map(issue => '<li>' + esc(issue) + '</li>').join('') + '</ul>' : '') +
         '<div class="actions"><button type="button" class="btn primary" data-open-recruit="' + esc(job.id) +
-        '">Bewerbungen und Ausschreibung</button>' + [['start','Starten'],['run','Jetzt ausführen'],['pause','Pausieren']].map(([action,label]) =>
+        '">Bewerbungen und Ausschreibung</button>' + (job.demo ? '' : [['start','Starten'],['run','Jetzt ausführen'],['pause','Pausieren']].map(([action,label]) =>
           '<button class="btn" type="button" data-job="' + esc(job.id) + '" data-job-action="' + action + '">' +
-          label + '</button>').join('') + '</div></article>').join('') : '<p>Noch keine Jobs eingerichtet.</p>')) +
+          label + '</button>').join('')) + '</div></article>').join('')) +
       panel('Job einrichten', '<form id="recruit-create">' +
         salesField('Jobname','name','text','',true) + salesField('freelancermap-Projektlink','project','url','',true) +
         salesField('Intervall in Minuten (mindestens 15)','interval','number','60',true) +
         '<fieldset><legend>Stellenausschreibung</legend>' + recruitmentAdFields('') + '</fieldset>' +
         '<button class="btn primary" type="submit">Job speichern</button></form>') + '</div>';
     body.querySelector('#recruit-refresh').onclick = guard(showRecruiting);
-    body.querySelector('#recruit-demo').onclick = guard(() => recruitingDetail(null, 'Demo · Datenbankbetrieb'));
     submit('recruit-create', async fields => {
       const { attachment, ...job } = Object.fromEntries(fields);
       const created = await salesApi('/recruiting-jobs', { ...job, ...await recruitmentAdPayload(fields) });
@@ -343,18 +379,8 @@ async function viewSales(page) {
   async function recruitingDetail(id, title) {
     const route = '/recruiting-jobs/' + encodeURIComponent(id);
     const fileBase = '/api/sales' + route;
-    const demo = !id;
-    const detail = demo ? {
-      requirements: ['IBM Db2 LUW', 'PostgreSQL', 'Backup'],
-      candidates: [
-        { id:'demo-1', name:'Mara Beispiel', remote:95, onsite:110, available:'Ab 01.02.2027', cost:95, sale:115,
-          feedback:'Relevante Db2-Projekte', meeting:'Ja', next:'Fachgespräch', signal:'Grün', fit:10,
-          reason:'Db2 LUW, PostgreSQL und Backup im Projektprofil belegt.', documents:[] },
-        { id:'demo-2', name:'Leon Muster', remote:88, available:'Offen', cost:88, sale:108,
-          meeting:'Nein', next:'Vor-Ort-Satz und Verfügbarkeit klären', signal:'Gelb', fit:7,
-          reason:'PostgreSQL und Backup belegt. Db2 LUW offen.', documents:[] },
-      ],
-    } : await salesApi(route);
+    const demo = recruitingExamples.find(job => job.id === id);
+    const detail = demo || await salesApi(route);
     if (!active()) return;
     const criteria = detail.requirements.length
       ? '<ul class="recruiting-criteria">' + detail.requirements.map(term => '<li>' + esc(term) + '</li>').join('') + '</ul>'
@@ -367,15 +393,18 @@ async function viewSales(page) {
       const margin = typeof item.sale === 'number' && typeof item.remote === 'number'
         ? new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(item.sale - item.remote) : '–';
       return '<tr data-candidate="' + esc(item.id) + '">' + fields.map(([field,label]) =>
-        (demo ? '<td>' + esc(String(item[field] ?? '–')) + '</td>' : '<td><input aria-label="' + esc(label + ' · ' + item.name) + '" data-candidate-field="' + field +
-        '" value="' + esc(String(item[field] ?? '')) + '" maxlength="' + (field === 'reason' ? 2000 : 500) + '"></td>')).join('') +
+        '<td><input aria-label="' + esc(label + ' · ' + item.name) + '" data-candidate-field="' + field +
+        '" value="' + esc(String(item[field] ?? '')) + '" maxlength="' + (field === 'reason' ? 2000 : 500) +
+        '"' + (demo ? ' readonly' : '') + '></td>').join('') +
         '<td>' + margin + '</td><td>' + (item.documents.length ? item.documents.map(file =>
           '<a href="' + base + encodeURIComponent(file.key) + '" target="_blank" rel="noopener">' + esc(file.name) + '</a>').join('<br>')
-          : '–') + '</td><td>' + (demo ? '–' : '<button class="btn" type="button" data-save-row>Speichern</button> ' +
-        '<button class="btn" type="button" title="Bewerbung entfernen" aria-label="Bewerbung entfernen" data-remove-row>🗑</button>') + '</td></tr>';
+          : '–') + '</td><td><button class="btn" type="button" data-save-row' + (demo ? ' disabled' : '') + '>Speichern</button> ' +
+        '<button class="btn" type="button" title="Bewerbung entfernen" aria-label="Bewerbung entfernen" data-remove-row' +
+        (demo ? ' disabled' : '') + '>🗑</button></td></tr>';
     }).join('');
     body.innerHTML = '<button type="button" class="btn" id="recruit-back">Zurück zu den Jobs</button>' +
-      (demo ? panel(title, '<p>Fiktive Bewerbungen zur Vorschau</p>' + criteria) :
+      (demo ? panel(title + ' · Stellenausschreibung', '<p class="muted">Testjob · Fiktive Bewerbungen</p><p>' +
+        esc(detail.description) + '</p><h3>Erkannte fachliche Kriterien</h3>' + criteria) :
       panel(title + ' · Stellenausschreibung', '<form id="recruit-ad">' +
         recruitmentAdFields(detail.description) +
         (detail.attachment ? '<a href="' + fileBase + '/advertisement" target="_blank" rel="noopener">' + esc(detail.attachment) + '</a>' : '') +
