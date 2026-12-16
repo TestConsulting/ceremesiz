@@ -93,7 +93,9 @@ test('Angemeldete Konten teilen sich Vertrieb und Aufgabenboard', async () => {
       assert.equal(check.status,200);
       assert.match(check.headers.get('content-type'),/^application\/x-ndjson/);
       const trace = (await check.text()).trim().split('\n').map(line=>JSON.parse(line));
-      assert.deepEqual(trace.map(event=>event.type),['step','step','success']);
+      assert.deepEqual(trace.map(event=>event.type),['step','step','step','success']);
+      assert.equal(trace[0].message,'Verwendeter Benutzername: changed@example.invalid');
+      assert.equal(trace[1].message,'Gespeicherter Zugang, Version 3 · Passwort: hinterlegt');
       assert.deepEqual(verifiedAccount,freshVault.get('sales','freelancermap'));
       assert.ok(!JSON.stringify(trace).includes(changedAccess.password.trim()));
     } finally { portal.checkLogin = checkLogin; }

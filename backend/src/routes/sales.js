@@ -153,7 +153,8 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     try {
       res.type('application/x-ndjson').set('X-Accel-Buffering', 'no');
       res.flushHeaders();
-      send('step', 'Der verschlüsselt gespeicherte Freelancermap-Zugang wurde geladen.');
+      send('step', 'Verwendeter Benutzername: ' + account.username);
+      send('step', 'Gespeicherter Zugang, Version ' + account.version + ' · Passwort: ' + (account.password ? 'hinterlegt' : 'fehlt'));
       await require('../sales/freelancermap').checkLogin(account, message => send('step', message));
       send('success', 'Anmeldung erfolgreich. Die Ansicht für eingegangene Bewerbungen ist erreichbar.');
     } catch (error) {
