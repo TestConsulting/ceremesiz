@@ -16,13 +16,6 @@ function oneDrive({graph,config}){
    try{const item=await graph(owner,company,route(company,relative));if(!item.folder||item.remoteItem)fail('Ausgabeziel ist kein freigegebener Ordner.');return relative;}catch(e){if(e.graphStatus!==404)throw e;}
    const parentItem=await graph(owner,company,route(company,parent));if(!parentItem.folder||parentItem.remoteItem)fail('Zielordner nicht freigegeben.');await graph(owner,company,route(company,parent)+':/children',{method:'POST',body:JSON.stringify({name,folder:{},'@microsoft.graph.conflictBehavior':'fail'})});return relative;
   },
-  async putRecruitingFile(owner, parent, filename, bytes, type, etag){
-   cleanPath(parent);cleanPath(filename);
-   if(filename.includes('/') || bytes.length > 10 * 1024 * 1024)fail('Ungültige Recruiting-Datei.');
-   return graph(owner,'tc',route('tc',parent+'/'+filename)+':/content'+(etag?'':'?@microsoft.graph.conflictBehavior=fail'),{
-    method:'PUT',headers:{'Content-Type':type,...(etag?{'If-Match':etag}:{})},body:bytes
-   });
-  },
   async cleanupLegacyReview(owner,company,parent,knownHashes){
    const legacy=parent+'/Nicht zugewiesene Belege';let root;try{root=await graph(owner,company,route(company,legacy));}catch(e){if(e.graphStatus===404)return;throw e;}if(!root.folder||root.remoteItem)fail('Alte Ablage ist kein Ordner.');let count=0;
    const check=async(relative,depth=0)=>{if(depth>3)fail('Alte Ablage enthält unbekannte Unterordner.');for(const item of await this.list(owner,company,relative)){if(++count>200)fail('Alte Ablage zu groß.');if(item.folder)await check(relative+'/'+item.name,depth+1);else{const bytes=(await this.download(owner,company,relative+'/'+item.name)).bytes;if(item.name==='Uebersicht.txt'&&bytes.toString('utf8').startsWith('ASTRA FIBU'))continue;if(!knownHashes.has(crypto.createHash('sha256').update(bytes).digest('hex')))fail('Alte Ablage enthält eine nicht anderweitig verifizierte Datei.');}}};await check(legacy);

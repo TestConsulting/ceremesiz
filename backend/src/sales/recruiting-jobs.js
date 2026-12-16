@@ -1,5 +1,4 @@
 const { randomUUID, createHash } = require('node:crypto');
-const { cleanPath } = require('../fibu/onedrive');
 const { projectUrl, visitApplications } = require('./freelancermap');
 
 
@@ -10,7 +9,6 @@ const questions = {
   onsite: 'Ihren Vor-Ort-Stundensatz in EUR pro Stunde',
   available: 'Ihre Verfügbarkeit (frühester Starttermin)',
 };
-const fileSafe = value => String(value).replace(/[<>:"/\\|?*#%\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 100);
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 function extractDetails(input) {
@@ -29,7 +27,8 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     'id TEXT PRIMARY KEY, owner INTEGER NOT NULL, payload TEXT NOT NULL, next INTEGER, started INTEGER);' +
     'CREATE TABLE IF NOT EXISTS sales_recruiting_candidates (' +
     'job TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(job,id));' +
-    'CREATE TABLE IF NOT EXISTS sales_recruiting_ads (job TEXT PRIMARY KEY, name TEXT NOT NULL, bytes BLOB NOT NULL);');
+    'CREATE TABLE IF NOT EXISTS sales_recruiting_ads (job TEXT PRIMARY KEY, name TEXT NOT NULL, bytes BLOB NOT NULL);' +
+    'CREATE TABLE IF NOT EXISTS sales_recruiting_documents (job TEXT NOT NULL, candidate TEXT NOT NULL, id TEXT NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(job,candidate,id));');
   const get = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE id=? AND owner=?');
   const all = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE owner=? ORDER BY rowid DESC');
   const due = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE next<=? AND started IS NULL ORDER BY next LIMIT 1');
@@ -44,29 +43,30 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
   function list(owner) {
     return all.all(owner).map(row => {
       const job = parse(row);
-      return { id: row.id, name: job.name, project: job.project, folder: job.folder, interval: job.interval,
+      return { id: row.id, name: job.name, project: job.project, interval: job.interval,
         next: row.next, status: job.status, last: job.last, count: candidates.all(row.id).map(parse).filter(item => !item.removed).length,
         issues: job.issues || [] };
     });
   }
 
-  function create(owner, body) {
+  const create = db.transaction((owner, body, advertisement) => {
     const project = projectUrl(body.project);
     const name = typeof body.name === 'string' ? body.name.trim().slice(0, 130) : '';
-    const folder = cleanPath(typeof body.folder === 'string' ? body.folder.trim() : '');
     const interval = Number(body.interval);
     const requirements = typeof body.requirements === 'string'
       ? body.requirements.split(/\r?\n/).map(line => line.trim().slice(0, 120)).filter(Boolean).slice(0, 30) : [];
-    if (!name || !project || !Number.isInteger(interval) || interval < 15 || interval > 10080 ||
-        /[<>\"|?*#%]/.test(folder)) throw error('Name, freelancermap-Projektlink, OneDrive-Pfad und Intervall ab 15 Minuten prüfen.');
-    if (all.all(owner).some(row => { const existing = parse(row); return existing.project === project || existing.folder.toLowerCase() === folder.toLowerCase(); })) {
-      throw error('Für dieses Projekt oder Ablageverzeichnis existiert bereits ein Job.', 409);
+    if (!name || !project || !Number.isInteger(interval) || interval < 15 || interval > 10080) {
+      throw error('Name, freelancermap-Projektlink und Intervall ab 15 Minuten prüfen.');
     }
+    if (all.all(owner).some(row => parse(row).project === project)) throw error('Für dieses Projekt existiert bereits ein Job.', 409);
     const id = randomUUID();
-    const job = { name, project, folder, interval, requirements, status: 'Bereit' };
+    const job = { name, project, interval, requirements, description: advertisement?.description || '', status: 'Bereit' };
     db.prepare('INSERT INTO sales_recruiting_jobs VALUES(?,?,?,NULL,NULL)').run(id, owner, encode(job));
+    if (advertisement?.attachment) {
+      db.prepare('INSERT INTO sales_recruiting_ads VALUES(?,?,?)').run(id, advertisement.attachment.name, advertisement.attachment.bytes);
+    }
     return { id };
-  }
+  });
 
   function owned(owner, id) {
     const row = get.get(id, owner);
@@ -135,8 +135,11 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
   async function document(owner, id, key, fileKey) {
     const item = candidateFor(owner, id, key);
     const file = Object.hasOwn(item.documents || {}, fileKey) ? item.documents[fileKey] : null;
-    if (!file || !drive) throw error('Dokument nicht verfügbar.', 404);
-    return { name: file.name, bytes: await drive.download(owner, file.path) };
+    if (!file) throw error('Dokument nicht verfügbar.', 404);
+    const local = db.prepare('SELECT bytes FROM sales_recruiting_documents WHERE job=? AND candidate=? AND id=?').get(id, key, fileKey);
+    if (local) return { name: file.name, bytes: Buffer.from(local.bytes) };
+    if (drive && file.path) return { name: file.name, bytes: await drive.download(owner, file.path) };
+    throw error('Dokument nicht verfügbar.', 404);
   }
 
   function schedule(owner, id, action) {
@@ -150,7 +153,6 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       return;
     }
     if (row.started) throw error('Der Job läuft bereits.', 409);
-    if (!drive) throw error('OneDrive für Vertrieb ist auf dem Server nicht verfügbar.', 409);
     if (!vault.ready || !vault.get('sales', 'freelancermap')) throw error('Zugang in der Vertriebskonfiguration hinterlegen.', 409);
     if (action === 'start') job.enabled = true;
     job.status = 'Geplant';
@@ -165,17 +167,14 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     item.name = application.name;
     item.documents ||= {};
     const history = application.messages.join('\n');
-    const folder = fileSafe(application.name);
-    if (!folder || folder === '.' || folder === '..') throw Error('Bewerbername kann nicht als Ordner verwendet werden.');
     for (const file of application.files) {
       if (Object.values(item.documents).some(entry => entry.name === file.name)) continue;
       const bytes = await file.download();
       const pdf = /\.pdf$/i.test(file.name);
       const text = pdf ? (await require('../fibu/pdf').extract(bytes)).text : require('./word-text')(bytes);
       const fileKey = digest(application.id + file.name + digest(bytes)).slice(0, 12);
-      const path = await drive.cv(row.owner, job.folder, folder,
-        fileKey + '-' + fileSafe(file.name.replace(/\.[^.]+$/, '')) + (pdf ? '.pdf' : '.docx'), bytes);
-      item.documents[fileKey] = { name: file.name, path };
+      db.prepare('INSERT OR IGNORE INTO sales_recruiting_documents VALUES(?,?,?,?)').run(row.id, item.id, fileKey, bytes);
+      item.documents[fileKey] = { name: file.name };
       item.files[file.name] = text.slice(0, 40000);
       upsert.run(row.id, item.id, encode(item));
     }
@@ -219,7 +218,6 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     const issues = [];
     job.issues = issues;
     try {
-      await drive.check(row.owner, job.folder);
       await visit(job, vault.get('sales', 'freelancermap'), async application => {
         if (!parse(get.get(row.id, row.owner)).enabled && job.enabled) return false;
         try {
@@ -233,7 +231,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     } catch (failure) {
       job.status = 'Prüfung erforderlich';
       issues.push(failure.status && failure.status < 500 ? failure.message :
-        'Portalabruf oder OneDrive-Ablage konnte nicht abgeschlossen werden.');
+        'Portalabruf konnte nicht abgeschlossen werden.');
     } finally {
       const current = parse(get.get(row.id, row.owner));
       job.enabled = current.enabled;
@@ -245,10 +243,8 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     }
   }
 
-  if (drive) {
-    const timer = setInterval(() => { void tick().catch(() => {}); }, 15000);
-    timer.unref();
-    db.prepare('UPDATE sales_recruiting_jobs SET next=?,started=NULL WHERE started IS NOT NULL').run(Date.now());
-  }
+  const timer = setInterval(() => { void tick().catch(() => {}); }, 15000);
+  timer.unref();
+  db.prepare('UPDATE sales_recruiting_jobs SET next=?,started=NULL WHERE started IS NOT NULL').run(Date.now());
   return { list, create, schedule, detail, updateAd, ad, editCandidate, document };
 };

@@ -37,7 +37,11 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     next();
   });
   router.get('/recruiting-jobs', (req, res) => res.json(recruiting.list(req.user.id)));
-  router.post('/recruiting-jobs', ...write, (req, res) => res.status(201).json(recruiting.create(req.user.id, req.body || {})));
+  router.post('/recruiting-jobs', ...write, (req, res) => {
+    const body = req.body || {};
+    const advertisement = parseRecruitingAd(body);
+    res.status(201).json(recruiting.create(req.user.id, body, advertisement));
+  });
   function recruitingFile(res, file) {
     const pdf = /\.pdf$/i.test(file.name);
     if (!pdf) res.attachment(file.name);
@@ -49,8 +53,7 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     const { id, key, file } = req.params;
     recruitingFile(res, await recruiting.document(req.user.id, id, key, file));
   });
-  router.post('/recruiting-jobs/:id/advertisement', ...write, (req, res) => {
-    const { description, name, content } = req.body || {};
+  function parseRecruitingAd({ description = '', name, content }) {
     requireValue(typeof description === 'string' && description.length <= 100000, 'Ausschreibung auf 100.000 Zeichen begrenzen.');
     let attachment;
     if (content) {
@@ -66,7 +69,11 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
       }
       attachment = { name, bytes };
     }
-    recruiting.updateAd(req.user.id, req.params.id, description.trim(), attachment);
+    return { description: description.trim(), attachment };
+  }
+  router.post('/recruiting-jobs/:id/advertisement', ...write, (req, res) => {
+    const { description, attachment } = parseRecruitingAd(req.body || {});
+    recruiting.updateAd(req.user.id, req.params.id, description, attachment);
     res.json({ ok: true });
   });
   router.post('/recruiting-jobs/:id/candidates/:key', ...write, (req, res) => {

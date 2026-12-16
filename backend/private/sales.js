@@ -279,14 +279,33 @@ async function viewSales(page) {
     bind('sales-source-check',async()=>{await salesApi('/sources/check',{});await refresh();});
     await refresh();
   }
+  const recruitmentAdFields = description =>
+    salesField('Originaltext aus der E-Mail oder Ausschreibung','description','textarea',description) +
+    '<label class="field">Originaldokument (PDF oder Word)<input type="file" name="attachment" accept=".pdf,.docx"></label>';
+
+  async function recruitmentAdPayload(form) {
+    const file = form.get('attachment');
+    const payload = { description: form.get('description') };
+    if (!file?.size) return payload;
+    if (file.size > 10 * 1024 * 1024) throw Error('Datei darf maximal 10 MB groß sein.');
+    payload.name = file.name;
+    const data = await new Promise((resolve,reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(Error('Datei konnte nicht gelesen werden.'));
+      reader.readAsDataURL(file);
+    });
+    payload.content = data.split(',')[1];
+    return payload;
+  }
+
   async function showRecruiting() {
     const jobs = await salesApi('/recruiting-jobs');
     if (!active()) return;
     body.innerHTML = panel('freelancermap-Jobs',
       '<button class="btn" type="button" id="recruit-refresh">Aktualisieren</button>' +
       (jobs.length ? jobs.map(job => '<article class="panel"><h3>' + esc(job.name) + '</h3><p><strong>' +
-        esc(job.status) + '</strong> · ' + job.count + ' Bewerbungen</p><p>OneDrive · ' +
-        esc(job.folder) + '</p><p>Intervall ' + job.interval + ' Minuten' +
+        esc(job.status) + '</strong> · ' + job.count + ' Bewerbungen</p><p>Intervall ' + job.interval + ' Minuten' +
         (job.last ? ' · Letzter Lauf ' + esc(new Date(job.last).toLocaleString('de-DE')) : '') +
         (job.next ? ' · Nächster Lauf ' + esc(new Date(job.next).toLocaleString('de-DE')) : '') + '</p>' +
         (job.issues.length ? '<ul>' + job.issues.map(issue => '<li>' + esc(issue) + '</li>').join('') + '</ul>' : '') +
@@ -296,13 +315,14 @@ async function viewSales(page) {
           label + '</button>').join('') + '</div></article>').join('') : '<p>Noch keine Jobs eingerichtet.</p>')) +
       panel('Job einrichten', '<form id="recruit-create">' +
         salesField('Jobname','name','text','',true) + salesField('freelancermap-Projektlink','project','url','',true) +
-        salesField('OneDrive-Ordner relativ zum TestConsulting-Stammordner','folder','text','',true) +
         salesField('Intervall in Minuten (mindestens 15)','interval','number','60',true) +
         salesField('Fachliche Suchbegriffe für den Abgleich, ein Begriff pro Zeile','requirements','textarea') +
+        '<fieldset><legend>Stellenausschreibung</legend>' + recruitmentAdFields('') + '</fieldset>' +
         '<button class="btn primary" type="submit">Job speichern</button></form>');
     body.querySelector('#recruit-refresh').onclick = guard(showRecruiting);
     submit('recruit-create', async fields => {
-      await salesApi('/recruiting-jobs', Object.fromEntries(fields));
+      const { attachment, ...job } = Object.fromEntries(fields);
+      await salesApi('/recruiting-jobs', { ...job, ...await recruitmentAdPayload(fields) });
       await showRecruiting();
     });
     for (const link of body.querySelectorAll('[data-open-recruit]')) {
@@ -341,8 +361,7 @@ async function viewSales(page) {
     }).join('');
     body.innerHTML = '<button type="button" class="btn" id="recruit-back">Zurück zu den Jobs</button>' +
       panel(title + ' · Stellenausschreibung', '<form id="recruit-ad">' +
-        salesField('Originaltext aus der E-Mail oder Ausschreibung','description','textarea',detail.description) +
-        '<label class="field">Originaldokument (PDF oder Word)<input type="file" name="attachment" accept=".pdf,.docx"></label>' +
+        recruitmentAdFields(detail.description) +
         (detail.attachment ? '<a href="' + fileBase + '/advertisement" target="_blank" rel="noopener">' + esc(detail.attachment) + '</a>' : '') +
         '<button type="submit" class="btn primary">Ausschreibung speichern</button></form>') +
       panel('Bewerbungen', rows ? '<div style="overflow:auto"><table class="recruiting-table"><thead><tr>' +
@@ -351,20 +370,7 @@ async function viewSales(page) {
         rows + '</tbody></table></div>' : '<p>Der Job hat noch keine Bewerbungen übernommen.</p>');
     body.querySelector('#recruit-back').onclick = guard(showRecruiting);
     submit('recruit-ad', async form => {
-      const file = form.get('attachment');
-      const payload = { description: form.get('description') };
-      if (file?.size) {
-        if (file.size > 10 * 1024 * 1024) throw Error('Datei darf maximal 10 MB groß sein.');
-        payload.name = file.name;
-        const data = await new Promise((resolve,reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = () => reject(Error('Datei konnte nicht gelesen werden.'));
-          reader.readAsDataURL(file);
-        });
-        payload.content = data.split(',')[1];
-      }
-      await salesApi(route + '/advertisement', payload);
+      await salesApi(route + '/advertisement', await recruitmentAdPayload(form));
       await recruitingDetail(id, title);
     });
     for (const row of body.querySelectorAll('[data-candidate]')) {

@@ -269,8 +269,9 @@ textarea{resize:vertical}
 .manual-employee-actions{margin-top:1rem}
 @media(max-width:850px){.freelancer-archive-split{grid-template-columns:1fr}}
 
-.nav-children{display:grid;gap:2px;margin-left:12px;border-left:1px solid var(--nav-line)}
-.nav .nav-children a{padding-left:12px;font-size:.88rem}
+.nav-children{display:grid;gap:3px;margin:2px 0 7px 21px;padding-left:13px;border-left:2px solid rgba(148,185,173,.58)}
+.nav .nav-children a{position:relative;padding-left:10px;font-size:.87rem}
+.nav .nav-children a::before{content:"";position:absolute;left:-15px;top:50%;width:11px;border-top:2px solid rgba(148,185,173,.58)}
 .nav .nav-children[hidden]{display:none}
 .nav-page-parent{display:flex;align-items:center;gap:4px}
 .nav-page-parent>a{flex:1;min-width:0}

@@ -19,18 +19,6 @@ module.exports=function fibuRoutes({db,allowedOrigins,config=loadConfig(),ms,por
   if (config.mode === 'cloud' && directMs.recruitingDrive) {
     const drive = directMs.recruitingDrive;
     router.recruitingDrive = {
-      async check(owner, folder) {
-        if (!ms.canWrite(owner, 'tc')) fail('TestConsulting-OneDrive ist nicht mit Schreibzugriff verbunden.', 409);
-        await drive.folder(owner, 'tc', folder);
-      },
-      async cv(owner, folder, candidate, filename, bytes) {
-        const target = await drive.ensureFolder(owner, 'tc', folder, candidate);
-        const type = filename.endsWith('.pdf') ? 'application/pdf' :
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-        try { await drive.putRecruitingFile(owner, target, filename, bytes, type); }
-        catch (error) { if (error.graphStatus !== 409) throw error; }
-        return target + '/' + filename;
-      },
       async download(owner, path) {
         return (await drive.download(owner, 'tc', path)).bytes;
       },

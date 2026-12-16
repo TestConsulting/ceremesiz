@@ -12,11 +12,6 @@ test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tab
   const jobs = createJobs({
     db,
     vault: { ready: true, get: () => ({ username: 'test', password: 'test' }) },
-    drive: {
-      check: async () => {},
-      cv: async (owner, folder, name, file) => [folder, name, file].join('/'),
-      download: async () => cv,
-    },
     visit: async (job, account, process) => {
       const completed = await process({
         id: '4711', name: 'Test Kandidat', files: [{ name: 'CV.docx', download: async () => cv }],
@@ -27,8 +22,10 @@ test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tab
     },
   });
   const { id } = jobs.create(1, {
-    name: 'DBA', project: 'https://www.freelancermap.de/projekt/dba', folder: 'Vertrieb/DBA', interval: 60,
-  });
+    name: 'DBA', project: 'https://www.freelancermap.de/projekt/dba', interval: 60,
+  }, { description: 'Originalanzeige', attachment: { name: 'Original.docx', bytes: cv } });
+  assert.equal(jobs.detail(1, id).description, 'Originalanzeige');
+  assert.deepEqual(jobs.ad(1, id).bytes, cv);
   assert.throws(() => jobs.schedule(2, id, 'run'), { status: 404 });
   async function run() {
     jobs.schedule(1, id, 'run');
