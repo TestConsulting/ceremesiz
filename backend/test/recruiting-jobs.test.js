@@ -14,6 +14,7 @@ test('Anforderungen werden aus E-Mail-Text und Word-Anhang zusammengeführt', as
 test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tabellenänderungen', async () => {
   const db = new Database(':memory:');
   const sent = [];
+  let incoming = 'Remote: 95 EUR/h\nWie hoch ist das Budget?';
   const cv = word('DB2-Datenbankverwaltung');
   const sequence = [];
   const jobs = createJobs({
@@ -22,7 +23,7 @@ test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tab
     visit: async (job, account, process) => {
       const completed = await process({
         id: '4711', name: 'Test Kandidat', files: [{ name: 'CV.docx', download: async () => cv }],
-        messages: ['Remote: 95 EUR/h\nWie hoch ist das Budget?'],
+        messages: [incoming],
         reply: async message => sent.push(message),
       });
       if (completed) sequence.push('flag');
@@ -34,6 +35,13 @@ test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tab
   assert.equal(jobs.detail(1, id).description, 'Originalanzeige');
   assert.deepEqual(jobs.ad(1, id).bytes, cv);
   assert.throws(() => jobs.schedule(2, id, 'run'), { status: 404 });
+  const custom = 'custom-00000000-0000-0000-0000-000000000001';
+  const columns = jobs.getColumns(1);
+  jobs.configure(1, [...columns, { id: custom, label: 'Standort', hint: 'Wohnort | Einsatzbasis', enabled: true }]);
+  jobs.editJob(1, id, { name: 'DBA Entwicklung', project:'https://www.freelancermap.de/projekt/dba',
+    interval: 90, hiddenColumns: ['feedback'] });
+  assert.equal(jobs.list(1)[0].name, 'DBA Entwicklung');
+  assert.deepEqual(jobs.detail(1, id).hiddenColumns, ['feedback']);
   async function run() {
     jobs.schedule(1, id, 'run');
     for (let i = 0; i < 50 && jobs.list(1)[0].status === 'Läuft'; i++) {
@@ -47,6 +55,11 @@ test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tab
   assert.deepEqual(jobs.ad(1, id).bytes, cv);
   const [original] = jobs.detail(1, id).candidates;
   assert.equal(original.remote, 95);
+  assert.equal(original.update, 'new');
+  assert.equal(jobs.list(1)[0].unread, 1);
+  const originalCursor = jobs.detail(1, id).cursor;
+  jobs.markSeen(1, id, originalCursor);
+  assert.equal(jobs.list(1)[0].unread, 0);
   assert.equal(original.next, 'Nachricht prüfen');
   assert.deepEqual((await jobs.document(1, id, '4711', original.documents[0].key)).bytes, cv);
   jobs.editCandidate(1, id, '4711', { remote: '98,50', feedback: 'Geprüft' });
@@ -56,10 +69,17 @@ test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tab
   assert.doesNotMatch(sent[0], /Remote-Stundensatz|Budget/);
   assert.equal(jobs.detail(1, id).candidates[0].remote, 98.5);
   assert.equal(jobs.detail(1, id).candidates[0].feedback, 'Geprüft');
-  assert.deepEqual(sequence, ['flag', 'flag']);
+  assert.equal(jobs.list(1)[0].unread, 0);
+  incoming += '\nWohnort: Neuss';
+  await run();
+  assert.equal(jobs.detail(1, id).candidates[0][custom], 'Neuss');
+  assert.equal(jobs.detail(1, id).candidates[0].update, 'updated');
+  jobs.markSeen(1, id, originalCursor);
+  assert.equal(jobs.list(1)[0].unread, 1);
+  assert.deepEqual(sequence, ['flag', 'flag', 'flag']);
   jobs.editCandidate(1, id, '4711', {}, true);
   jobs.schedule(1, id, 'run');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(jobs.list(1)[0].count, 0);
-  assert.deepEqual(sequence, ['flag', 'flag']);
+  assert.deepEqual(sequence, ['flag', 'flag', 'flag']);
 });

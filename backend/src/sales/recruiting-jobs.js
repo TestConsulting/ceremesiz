@@ -1,5 +1,6 @@
 const { randomUUID, createHash } = require('node:crypto');
 const { projectUrl, visitApplications } = require('./freelancermap');
+const columnConfig = require('./recruiting-columns');
 
 
 const error = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -28,7 +29,10 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     'CREATE TABLE IF NOT EXISTS sales_recruiting_candidates (' +
     'job TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(job,id));' +
     'CREATE TABLE IF NOT EXISTS sales_recruiting_ads (job TEXT PRIMARY KEY, name TEXT NOT NULL, bytes BLOB NOT NULL);' +
-    'CREATE TABLE IF NOT EXISTS sales_recruiting_documents (job TEXT NOT NULL, candidate TEXT NOT NULL, id TEXT NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(job,candidate,id));');
+    'CREATE TABLE IF NOT EXISTS sales_recruiting_documents (job TEXT NOT NULL, candidate TEXT NOT NULL, id TEXT NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(job,candidate,id));' +
+    'CREATE TABLE IF NOT EXISTS sales_recruiting_columns (owner INTEGER PRIMARY KEY, payload TEXT NOT NULL);' +
+    'CREATE TABLE IF NOT EXISTS sales_recruiting_updates (seq INTEGER PRIMARY KEY AUTOINCREMENT, job TEXT NOT NULL, candidate TEXT NOT NULL, kind TEXT NOT NULL, UNIQUE(job,candidate));' +
+    'CREATE TABLE IF NOT EXISTS sales_recruiting_seen (job TEXT PRIMARY KEY, seq INTEGER NOT NULL);');
   const get = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE id=? AND owner=?');
   const all = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE owner=? ORDER BY rowid DESC');
   const due = db.prepare('SELECT * FROM sales_recruiting_jobs WHERE next<=? AND started IS NULL ORDER BY next LIMIT 1');
@@ -38,6 +42,11 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
   const upsert = db.prepare('INSERT INTO sales_recruiting_candidates VALUES(?,?,?) ON CONFLICT(job,id) DO UPDATE SET payload=excluded.payload');
   const parse = row => JSON.parse(row.payload);
   const encode = JSON.stringify;
+  const seenCursor = db.prepare('SELECT seq FROM sales_recruiting_seen WHERE job=?');
+  const unseen = db.prepare('SELECT seq, candidate, kind FROM sales_recruiting_updates WHERE job=? AND seq>? ORDER BY seq');
+  const recordUpdate = db.prepare('INSERT OR REPLACE INTO sales_recruiting_updates (job,candidate,kind) VALUES(?,?,?)');
+  const getColumns = owner => columnConfig.columns(db, owner);
+  const updates = id => unseen.all(id, seenCursor.get(id)?.seq || 0);
   let running = false;
 
   function list(owner) {
@@ -45,7 +54,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       const job = parse(row);
       return { id: row.id, name: job.name, project: job.project, interval: job.interval,
         next: row.next, status: job.status, last: job.last, count: candidates.all(row.id).map(parse).filter(item => !item.removed).length,
-        issues: job.issues || [] };
+        issues: job.issues || [], unread: updates(row.id).length };
     });
   }
 
@@ -78,13 +87,48 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     const row = owned(owner, id);
     const job = parse(row);
     const ad = db.prepare('SELECT name FROM sales_recruiting_ads WHERE job=?').get(id);
+    const changes = updates(id);
+    const byCandidate = new Map(changes.map(change => [change.candidate, change.kind]));
     return { description: job.description || '', attachment: ad?.name,
+      columns: getColumns(owner), hiddenColumns: job.hiddenColumns || [], cursor: changes.at(-1)?.seq || 0,
       requirements: job.requirements || [], attachmentReadable: job.attachmentReadable,
       candidates: candidates.all(id).map(parse).filter(item => !item.removed).map(item => {
-        const { id, name, remote, onsite, available, fit, reason, next, signal, documents, manual } = item;
-        return { id, name, remote, onsite, available, fit, reason, next, signal, ...manual,
+        const { id, name, remote, onsite, available, fit, reason, next, signal, documents, manual, extra } = item;
+        return { id, name, remote, onsite, available, fit, reason, next, signal, ...extra, ...manual, update: byCandidate.get(id),
           documents: Object.entries(documents || {}).map(([key, file]) => ({ key, name: file.name })) };
       }) };
+  }
+
+  function markSeen(owner, id, cursor) {
+    owned(owner, id);
+    if (!Number.isSafeInteger(cursor) || cursor < 0) throw error('Ungültiger Stand.');
+    const newest = db.prepare('SELECT MAX(seq) AS seq FROM sales_recruiting_updates WHERE job=?').get(id).seq || 0;
+    db.prepare('INSERT INTO sales_recruiting_seen VALUES(?,?) ON CONFLICT(job) DO UPDATE SET seq=MAX(seq,excluded.seq)')
+      .run(id, Math.min(cursor, newest));
+  }
+
+  function editJob(owner, id, body) {
+    const row = owned(owner, id);
+    if (row.started) throw error('Bitte warte, bis der laufende Job beendet ist.', 409);
+    const job = parse(row);
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 130) : '';
+    const project = projectUrl(body.project);
+    const interval = Number(body.interval);
+    const hiddenColumns = body.hiddenColumns;
+    const validColumns = new Set(getColumns(owner).map(column => column.id));
+    if (!name || !project || !Number.isInteger(interval) || interval < 15 || interval > 10080 ||
+        !Array.isArray(hiddenColumns) || hiddenColumns.some(column => column === 'name' || !validColumns.has(column))) {
+      throw error('Bitte Jobname, Projektlink, Intervall und Spalten prüfen.');
+    }
+    if (project !== job.project && (row.next != null || candidates.all(id).length)) {
+      throw error('Für ein anderes Projekt bitte einen neuen Job anlegen.', 409);
+    }
+    if (all.all(owner).some(other => other.id !== id && parse(other).project === project)) {
+      throw error('Für dieses Projekt existiert bereits ein Job.', 409);
+    }
+    Object.assign(job, { name, project, interval, hiddenColumns: [...new Set(hiddenColumns)] });
+    const next = job.enabled && row.next != null ? Date.now() + interval * minute : row.next;
+    save.run(encode(job), next, null, id);
   }
 
   const updateAd = db.transaction((owner, id, description, attachment, analysis) => {
@@ -116,10 +160,12 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     const item = candidateFor(owner, id, key);
     if (remove) {
       upsert.run(id, key, encode({ id: key, removed: true }));
+      db.prepare('DELETE FROM sales_recruiting_updates WHERE job=? AND candidate=?').run(id, key);
       return;
     }
     const manual = { ...item.manual };
-    for (const field of ['name','remote','onsite','available','cost','sale','feedback','meeting','next','signal','fit','reason']) {
+    const editable = getColumns(owner).map(column => column.id).filter(field => !['margin','documents','actions'].includes(field));
+    for (const field of editable) {
       if (!Object.hasOwn(values, field)) continue;
       const value = values[field];
       if (typeof value !== 'string' || value.length > 2000) throw error('Ungültiger Tabellenwert.');
@@ -166,6 +212,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     const state = candidate.get(row.id, application.id);
     const item = state ? parse(state) : { id: application.id, files: {}, asked: [] };
     if (item.removed) return false;
+    const before = state ? parse(state) : null;
     item.name = application.name;
     item.documents ||= {};
     const history = application.messages.join('\n');
@@ -182,7 +229,10 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     }
     const cv = Object.values(item.files).join('\n');
     const { remote, onsite, available } = extractDetails(cv + '\n' + history);
-    Object.assign(item, { remote: remote ?? item.remote, onsite: onsite ?? item.onsite, available: available ?? item.available });
+    const extraFields = columnConfig.readExtraFields(cv + '\n' + history, getColumns(row.owner));
+    Object.assign(item, { remote: extraFields.remote ?? remote ?? item.remote,
+      onsite: extraFields.onsite ?? onsite ?? item.onsite, available: extraFields.available ?? available ?? item.available });
+    item.extra = { ...item.extra, ...Object.fromEntries(Object.entries(extraFields).filter(([field]) => field.startsWith('custom-'))) };
     const missing = Object.keys(questions).filter(key => !(item.manual?.[key] ?? item[key]));
     const unsent = missing.filter(key => !item.asked.includes(key));
     const review = /budget|preisrahmen|obergrenze|\?/i.test(application.messages.at(-1) || '');
@@ -194,7 +244,16 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     item.next = review ? 'Nachricht prüfen' : missing.length ? 'Angaben offen' : 'Fachlich prüfen';
     item.signal = missing.length || review ? 'Gelb' : 'Grün';
     if (review || !cv) issues.push('Bewerbung ' + item.id + ': ' + (review ? 'Nachricht prüfen.' : 'Kein auswertbarer Lebenslauf.'));
-    upsert.run(row.id, item.id, encode(item));
+    item.messageDigest = digest(history);
+    const signature = value => encode([value.name, value.remote, value.onsite, value.available, value.fit, value.reason,
+      value.next, value.signal, value.extra || {}, Object.keys(value.documents || {}), value.messageDigest]);
+    db.transaction(() => {
+      upsert.run(row.id, item.id, encode(item));
+      if (!before || signature(before) !== signature(item)) {
+        const previous = updates(row.id).find(update => update.candidate === item.id);
+        recordUpdate.run(row.id, item.id, !before || previous?.kind === 'new' ? 'new' : 'updated');
+      }
+    })();
     if (unsent.length && !item.sendUncertain) {
       const message = 'Guten Tag, vielen Dank für Ihre Bewerbung. Bitte teilen Sie uns noch Folgendes mit: ' +
         unsent.map(key => questions[key]).join('; ') + '. Vielen Dank! Ihr TestConsulting-Team';
@@ -250,5 +309,10 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
   const timer = setInterval(() => { void tick().catch(() => {}); }, 15000);
   timer.unref();
   db.prepare('UPDATE sales_recruiting_jobs SET next=?,started=NULL WHERE started IS NOT NULL').run(Date.now());
-  return { list, create, schedule, detail, updateAd, ad, editCandidate, document };
+  function configure(owner, entries) {
+    const saved = columnConfig.saveColumns(db, owner, entries);
+    if (!saved) throw error('Ungültige Spaltenkonfiguration. Bewerber muss sichtbar bleiben.');
+    return saved;
+  }
+  return { list, create, schedule, detail, updateAd, ad, editCandidate, document, editJob, markSeen, getColumns, configure };
 };

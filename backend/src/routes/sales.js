@@ -36,6 +36,8 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     if (recruitingCompanyFor) recruitingCompanyFor(req.user);
     next();
   });
+  router.get('/recruiting-jobs/columns', (req, res) => res.json(recruiting.getColumns(req.user.id)));
+  router.post('/recruiting-jobs/columns', ...write, (req, res) => res.json(recruiting.configure(req.user.id, req.body?.columns)));
   router.get('/recruiting-jobs', (req, res) => res.json(recruiting.list(req.user.id)));
   const { advertisementRequirements } = require('../sales/recruiting-requirements');
   router.post('/recruiting-jobs', ...write, async (req, res) => {
@@ -83,6 +85,14 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
   });
   router.post('/recruiting-jobs/:id/candidates/:key', ...write, (req, res) => {
     recruiting.editCandidate(req.user.id, req.params.id, req.params.key, req.body?.values || {}, req.body?.remove === true);
+    res.json({ ok: true });
+  });
+  router.post('/recruiting-jobs/:id/edit', ...write, (req, res) => {
+    recruiting.editJob(req.user.id, req.params.id, req.body || {});
+    res.json({ ok: true });
+  });
+  router.post('/recruiting-jobs/:id/seen', ...write, (req, res) => {
+    recruiting.markSeen(req.user.id, req.params.id, req.body?.cursor);
     res.json({ ok: true });
   });
   router.post('/recruiting-jobs/:id/:action', ...write, (req, res) => {
