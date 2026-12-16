@@ -33,16 +33,26 @@ async function openInbox(page, account, step) {
     if (!await password.isVisible()) await login.click();
     await password.waitFor();
     if (new URL(page.url()).origin !== origin) throw Error('Freelancermap meldet ein unerwartetes Anmeldeziel.');
-    const username = page.locator('input#login:visible, input[name=login]:visible, input[type=email]:visible, ' +
-      'input[autocomplete=username]:visible, input[name=email]:visible, input[name=username]:visible').first();
+    const primaryPassword = page.locator('input#password[type=password]:visible');
+    const passwordField = await primaryPassword.count() === 1 ? primaryPassword : password;
+    const form = page.locator('form').filter({ has:passwordField });
+    const primaryUsername = form.locator('input#login:visible');
+    const username = await primaryUsername.count() === 1 ? primaryUsername : form.locator(
+      'input[name=login]:visible, input[type=email]:visible, input[autocomplete=username]:visible, ' +
+      'input[name=email]:visible, input[name=username]:visible');
+    if (await username.count() !== 1) throw Error('Freelancermap-Benutzernamenfeld ist nicht eindeutig.');
     await username.fill(account.username);
-    await password.fill(account.password);
+    await passwordField.fill(account.password);
+    if (await username.inputValue() !== account.username || await passwordField.inputValue() !== account.password) {
+      step('Die gespeicherten Zugangsdaten konnten nicht unverändert in das Freelancermap-Formular übernommen werden.');
+      throw Error('Freelancermap-Anmeldefelder stimmen nicht mit dem gespeicherten Zugang überein.');
+    }
     const loginPath = new URL(page.url()).pathname;
     step('Nach der Freelancermap-Anmeldung wurde die Bewerbungsliste nicht angezeigt. Zugangsdaten und mögliche Sicherheitsabfragen prüfen.');
-    const submit = page.locator('form').filter({ has:password }).getByRole('button', { name:'Anmelden', exact:true });
+    const submit = form.getByRole('button', { name:'Anmelden', exact:true });
     try {
       if (await submit.count() === 1) await submit.click();
-      else await password.press('Enter');
+      else await passwordField.press('Enter');
       if (loginPath === '/login') {
         await page.waitForURL(url => url.origin === origin && url.pathname !== '/login', { timeout:20000 });
         if (new URL(page.url()).pathname !== new URL(inbox).pathname) {

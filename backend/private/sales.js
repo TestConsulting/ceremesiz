@@ -241,7 +241,7 @@ async function viewSales(page) {
             '<label class="field">Benutzername oder E-Mail<input name="username" type="text" autocomplete="username" maxlength="250" value="'+esc(account.username)+'" required></label>'+
             '<label class="field">Passwort<input name="password" type="password" autocomplete="new-password" maxlength="1000" '+(account.configured?'':'required')+'></label>'+
             (account.configured?'<p class="muted">Passwort leer lassen, um das gespeicherte Passwort zu behalten.</p>':'')+
-            '<button class="btn primary" type="submit">Zugang speichern</button></form>':
+            '<button class="btn primary" type="submit">Zugang speichern</button><p role="status" data-credential-saved hidden></p></form>':
             '<p>'+(BOOT.salesEditor?'Der Schlüssel für die verschlüsselte Speicherung fehlt.':'Zugänge können von berechtigten Konten bearbeitet werden.')+'</p>')+
           '<p><a href="'+esc(source.url)+'" target="_blank" rel="noopener noreferrer">Portal öffnen ↗</a></p></details>';
       }).join(''))+
@@ -251,7 +251,13 @@ async function viewSales(page) {
         await salesApi('/sources/'+key+'/credentials',{username:f.get('username'),password:f.get('password'),version:credentials[key].version});
         await showSettings();
         const section=body.querySelector('#sales-login-'+key)?.closest('details');
-        if(section)section.open=true;
+        if (section) {
+          section.open = true;
+          const status = section.querySelector('[data-credential-saved]');
+          status.textContent = f.get('password') ? 'Benutzername und neues Passwort wurden gespeichert und beim erneuten Lesen geprüft.' :
+            'Benutzername wurde geprüft. Das bisherige Passwort wurde beibehalten.';
+          status.hidden = false;
+        }
       });
     }
     submit('sales-sources',async f=>{

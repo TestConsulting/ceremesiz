@@ -72,6 +72,13 @@ test('Angemeldete Konten teilen sich Vertrieb und Aufgabenboard', async () => {
     assert.deepEqual(await update.json(),{...summary,version:2});
     assert.equal((await post(accessPath,{...accessInput,password:'',username:'different@example.invalid',version:2})).status,400);
     assert.equal((await post(accessPath,accessInput)).status,409);
+    const changedAccess = { username:'  changed@example.invalid  ', password:'  Neues!Passwort&ä  ', version:2 };
+    const changed = await post(accessPath,changedAccess);
+    assert.deepEqual(await changed.json(),{configured:true,username:changedAccess.username.trim(),version:3});
+    const freshVault = require('../src/fibu/portal-vault').portalVault(db,process.env.SALES_PORTAL_KEY);
+    assert.deepEqual(freshVault.get('sales','freelancermap'),{
+      username:changedAccess.username.trim(),password:changedAccess.password,version:3,
+    });
     const publicSettings=await (await fetch(origin+'/api/sales/sources',{headers:{cookie:other.cookie}})).json();
     assert.deepEqual(publicSettings.credentials.freelancermap,{configured:true,username:'',version:0});
     const edit=await fetch(url,{method:'POST',headers:{cookie:other.cookie,'Content-Type':'application/json','X-CSRF-Token':other.csrf},

@@ -133,8 +133,13 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     const previous=vault.get(accessScope,key), username=b.username.trim();
     requireValue(b.password||(previous?.username===username&&previous.password),
       'Beim ersten Speichern oder einem Wechsel des Benutzernamens ein Passwort eingeben.');
-    vault.put(accessScope,key,{username,password:b.password||previous.password},b.version);
-    res.json(portalSummary(key,true));
+    const password = b.password || previous.password;
+    const version = vault.put(accessScope,key,{username,password},b.version);
+    const stored = vault.get(accessScope,key);
+    if (stored?.version !== version || stored.username !== username || stored.password !== password) {
+      throw Object.assign(new Error('Gespeicherter Portalzugang konnte nicht verifiziert werden.'), { status:500 });
+    }
+    res.json({ configured:true, username:stored.username, version:stored.version });
   });
   router.post('/sources/check',...write,(req,res) => res.status(202).json({id:sources.start()}));
   router.get('/employees', (req,res) => res.json(store.listEmployees()));
