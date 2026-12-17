@@ -820,9 +820,12 @@ async function viewSales(page) {
         (detail.attachment ? '<a href="' + fileBase + '/advertisement" target="_blank" rel="noopener">' + esc(detail.attachment) + '</a>' : '') +
         '<button type="submit" class="btn primary">Ausschreibung speichern</button></form><h3>Erkannte fachliche Kriterien</h3>' +
         criteria + (detail.attachmentReadable === false ? '<p class="muted">Aus dem Anhang konnte kein Text gelesen werden. Füge bei einem Scan den Ausschreibungstext ein.</p>' : ''))) +
-      panel('Bewerbungen', rows ? '<div style="overflow:auto"><table class="recruiting-table"><thead><tr>' +
+      panel('Bewerbungen', (demo ? '' : '<form id="recruit-local-import"><label class="field">Bewerbungen aus Importpaket (.json)' +
+        '<input type="file" name="package" accept=".json,application/json" required></label><div class="actions">' +
+        '<button type="submit" class="btn">Importieren</button></div><p role="status" id="recruit-import-status"></p></form>') +
+        (rows ? '<div style="overflow:auto"><table class="recruiting-table"><thead><tr>' +
         fields.map(({label}) => '<th scope="col">' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' +
-        rows + '</tbody></table></div>' : '<p>Der Job hat noch keine Bewerbungen übernommen.</p>');
+        rows + '</tbody></table></div>' : '<p>Der Job hat noch keine Bewerbungen übernommen.</p>'));
     body.querySelector('#recruit-back').onclick = guard(showRecruiting);
     for (const control of body.querySelectorAll('[data-seen]')) {
       control.onclick = guard(async () => {
@@ -850,6 +853,36 @@ async function viewSales(page) {
         openCandidateDocuments(route, item, control);
       });
     }
+    submit('recruit-local-import', async form => {
+      const status = body.querySelector('#recruit-import-status');
+      status.textContent = 'Importpaket wird gelesen …';
+      try {
+        const file = form.get('package');
+        if (!file?.size || file.size > 200 * 1024 * 1024) throw Error('Bitte ein Importpaket bis 200 MB auswählen.');
+        const { project, candidates } = JSON.parse(await file.text());
+        if (!Array.isArray(candidates) || candidates.some(item => !item || !Array.isArray(item.files) ||
+          item.files.some(document => !document?.name || !document?.content))) throw Error('Ungültiges Importpaket.');
+        const expected = candidates.reduce((total, item) => total + item.files.length, 0);
+        await salesApi(route + '/import-candidates', { project, candidates:candidates.map(({files,...item}) => item) });
+        let uploaded = 0;
+        const checked = [];
+        for (const candidate of candidates) for (const document of candidate.files) {
+          status.textContent = uploaded + ' von ' + expected + ' Dateien übernommen …';
+          const base = route + '/candidates/' + encodeURIComponent(candidate.id) + '/documents';
+          const result = await salesApi(base, document);
+          checked.push({ candidateId:candidate.id, key:result.key, name:result.name });
+          uploaded++;
+        }
+        const current = await salesApi(route);
+        const byId = new Map(current.candidates.map(item => [item.id,item]));
+        if (candidates.some(item => !byId.has(item.id)) || checked.some(file => !byId.get(file.candidateId)?.documents
+          .some(document => document.name === file.name && document.key === file.key))) throw Error('Die Importkontrolle ist fehlgeschlagen.');
+        if (!active()) return;
+        await recruitingDetail(id, title);
+        const result = body.querySelector('#recruit-import-status');
+        if (result) result.textContent = candidates.length + ' Bewerbungen und ' + uploaded + ' Dateien in Holding geprüft.';
+      } catch (failure) { status.textContent = failure.message; }
+    });
     submit('recruit-ad', async form => {
       await salesApi(route + '/advertisement', await recruitmentAdPayload(form));
       await recruitingDetail(id, title);

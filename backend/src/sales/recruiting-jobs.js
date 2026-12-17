@@ -102,6 +102,19 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       }) };
   }
 
+  const importCandidates = db.transaction((owner, id, project, entries) => {
+    const row = owned(owner, id);
+    if (row.started) throw error('Bitte warte, bis der laufende Job beendet ist.', 409);
+    if (projectUrl(project) !== parse(row).project) throw error('Das Importpaket gehört zu einem anderen Projekt.', 409);
+    for (const entry of entries) {
+      const existing = candidate.get(id, entry.id);
+      if (existing && parse(existing).removed) throw error('Eine Bewerbung im Import wurde zuvor entfernt.', 409);
+      if (existing) continue;
+      upsert.run(id, entry.id, encode({ ...entry, files:{}, documents:{}, asked:[] }));
+      recordUpdate.run(id, entry.id, 'new');
+    }
+  });
+
   function markSeen(owner, id, candidateId, seq) {
     owned(owner, id);
     if (!Number.isSafeInteger(seq) || seq < 1) throw error('Ungültiger Stand.');
@@ -357,5 +370,5 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     if (ids.some(id => !byId.has(id))) throw error('Unbekannte Spalte.');
     return configure(owner, ids.map(id => byId.get(id)));
   }
-  return { list, create, schedule, detail, updateAd, ad, editCandidate, document, uploadDocument, editJob, markSeen, archive, getColumns, configure, reorder };
+  return { list, create, schedule, detail, updateAd, ad, editCandidate, document, uploadDocument, importCandidates, editJob, markSeen, archive, getColumns, configure, reorder };
 };

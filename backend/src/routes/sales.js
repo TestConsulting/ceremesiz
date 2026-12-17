@@ -93,6 +93,21 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     recruiting.updateAd(req.user.id, req.params.id, description, attachment, analysis);
     res.json({ ok: true });
   });
+  router.post('/recruiting-jobs/:id/import-candidates', ...write, (req, res) => {
+    const { project, candidates } = req.body || {};
+    requireValue(Array.isArray(candidates) && candidates.length > 0 && candidates.length <= 200, 'Ungültige Bewerbungsliste.');
+    const entries = candidates.map(entry => {
+      requireValue(entry && typeof entry.id === 'string' && /^\d{1,20}$/.test(entry.id) && text(entry.name,150),
+        'Bewerbung mit ungültiger Portal-ID oder ohne Namen.');
+      const rate = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : text(value,30);
+      return { id:entry.id, name:text(entry.name,150), remote:rate(entry.remote), onsite:rate(entry.onsite),
+        available:text(entry.available,170), reason:text(entry.reason,2000), next:text(entry.next,500),
+        communication:entry.communication === true };
+    });
+    requireValue(new Set(entries.map(entry => entry.id)).size === entries.length, 'Portal-IDs im Import müssen eindeutig sein.');
+    recruiting.importCandidates(req.user.id, req.params.id, project, entries);
+    res.json({ count:entries.length });
+  });
   router.post('/recruiting-jobs/:id/candidates/:key', ...write, (req, res) => {
     recruiting.editCandidate(req.user.id, req.params.id, req.params.key, req.body?.values || {}, req.body?.remove === true);
     res.json({ ok: true });
