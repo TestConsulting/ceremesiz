@@ -160,25 +160,15 @@ async function visitApplications(job, account, processApplication) {
     await matching.first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
     const seen = new Set();
     let previousCount = 0;
-    const markable = [];
-    async function complete() {
-      for (const { url, id } of markable) {
-        try {
-          await page.goto(url, { waitUntil: 'domcontentloaded' });
-          await header.locator('a[href^="/projekt/"]').first().waitFor();
-          const href = await header.locator('a[href^="/projekt/"]').first().getAttribute('href');
-          if (projectUrl(new URL(href, origin)) !== job.project || new URL(page.url()).searchParams.get('id') !== id) {
-            throw Error('Konversation konnte nicht bestätigt werden.');
-          }
-          await dismiss(page, 'Verstanden');
-          const dropdown = page.locator('.pobox-message-container .dropdown-container')
-            .filter({ has: page.locator('.actions-dropdown [role=button]').getByText(/^(Markieren|Markierung .+)$/) });
-          await dropdown.locator(':scope > .dropdown').first().click();
-          const mark = dropdown.getByText('Markieren', { exact: true });
-          if (await mark.isVisible()) await mark.click();
-          await dropdown.getByText(/^Markierung (entfernen|aufheben|löschen)$/i).waitFor({ state: 'attached' });
-        } catch { job.issues.push('Bewerbung ' + id + ': Portalmarkierung konnte nicht bestätigt werden.'); }
-      }
+    async function markApplication(id) {
+      const card = matching.and(page.locator('[data-conversation-id="' + id + '"]'));
+      const flag = card.locator('.conversation-marked');
+      if (await flag.count()) return;
+      const dropdown = page.locator('.pobox-message-container .dropdown-container')
+        .filter({ has: page.locator('.actions-dropdown [role=button]').getByText('Markieren', { exact: true }) });
+      await dropdown.locator(':scope > .dropdown').click();
+      await dropdown.getByText('Markieren', { exact: true }).click();
+      await flag.waitFor({ state: 'visible' });
     }
     for (let batch = 0; batch < 12; batch++) {
       const count = await matching.count();
@@ -212,7 +202,6 @@ async function visitApplications(job, account, processApplication) {
             return readFile(path);
           } });
         }
-        const url = page.url();
         const processed = await processApplication({ id, name, messages, files, async reply(text) {
           const input = page.locator('#pobox-reply-footer-textarea');
           await input.click();
@@ -220,13 +209,19 @@ async function visitApplications(job, account, processApplication) {
           await page.locator('.pobox-message-footer .send-reply:visible').click();
           await page.locator('.pobox-conversation-item-message.right').getByText(text, { exact: true }).waitFor();
         } });
-        if (processed) markable.push({ url, id });
+        if (processed) {
+          try {
+            await markApplication(id);
+          } catch {
+            job.issues.push('Bewerbung ' + id + ': Portalmarkierung konnte nicht bestätigt werden.');
+          }
+        }
       }
-      if (!count) return complete();
+      if (!count) return;
       previousCount = count;
       await matching.last().scrollIntoViewIfNeeded();
       const grew = await matching.nth(count).waitFor({ state: 'visible', timeout: 1200 }).then(() => true, () => false);
-      if (!grew) return complete();
+      if (!grew) return;
     }
     throw Error('Die Bewerbungsliste konnte in diesem Lauf nicht vollständig gelesen werden.');
   });

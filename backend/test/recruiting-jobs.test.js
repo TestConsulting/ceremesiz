@@ -100,3 +100,48 @@ test('Recruiting-Job fragt fehlende Angaben einmal nach und bewahrt manuelle Tab
   assert.deepEqual(jobs.list(1), []);
   assert.throws(() => jobs.schedule(1, id, 'run'), { status: 404 });
 });
+
+test('Portalflag erst nach erfolgreicher CV-Prüfung und Speicherung, auch bei erneutem Abruf', async () => {
+  const db = new Database(':memory:');
+  const cv = word('Projektleitung und IT-Infrastruktur');
+  const marked = [];
+  let available = false;
+  const jobs = createJobs({
+    db,
+    vault: { ready: true, get: () => ({}) },
+    visit: async (job, account, process) => {
+      const entries = [
+        ['1', []],
+        ['2', [{ name: 'CV.docx', download: async () => Buffer.from('unlesbar') }]],
+        ['3', [{ name: 'CV.docx', download: async () => {
+          if (!available) throw Error('Download fehlgeschlagen');
+          return cv;
+        } }]],
+      ];
+      for (const [id, files] of entries) {
+        const ready = await process({ id, name: 'Test ' + id, files, messages: [], reply: async () => {} });
+        if (ready) {
+          const [document] = jobs.detail(1, jobId).candidates.find(entry => entry.id === id).documents;
+          assert.deepEqual((await jobs.document(1, jobId, id, document.key)).bytes, cv);
+          marked.push(id);
+        }
+      }
+    },
+  });
+  const { id: jobId } = jobs.create(1, {
+    name: 'CV-Prüfung', project: 'https://www.freelancermap.de/projekt/cv-pruefung', interval: 60,
+  });
+  async function run() {
+    jobs.schedule(1, jobId, 'run');
+    for (let i = 0; i < 50 && jobs.list(1)[0].status === 'Läuft'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(jobs.list(1)[0].status, 'Hinweise prüfen');
+  }
+  await run();
+  assert.deepEqual(marked, []);
+  assert.equal(jobs.detail(1, jobId).candidates.length, 3);
+  available = true;
+  await run();
+  assert.deepEqual(marked, ['3']);
+});

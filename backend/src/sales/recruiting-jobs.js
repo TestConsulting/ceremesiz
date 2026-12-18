@@ -208,12 +208,13 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     } catch { return ''; }
   }
 
+  const storedDocument = db.prepare('SELECT 1 FROM sales_recruiting_documents WHERE job=? AND candidate=? AND id=?');
   const storeDocument = db.transaction((job, item, file, text, manual) => {
     const key = digest(item.id + file.name + digest(file.bytes)).slice(0, 12);
     item.documents ||= {};
     item.files ||= {};
     db.prepare('INSERT OR IGNORE INTO sales_recruiting_documents VALUES(?,?,?,?)').run(job, item.id, key, file.bytes);
-    item.documents[key] = { name:file.name, manual };
+    item.documents[key] = { name:file.name, manual, reviewed: Boolean(text.trim()) };
     item.files[file.name] = text;
     upsert.run(job, item.id, encode(item));
     return { key, name:file.name };
@@ -261,13 +262,26 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     item.name = application.name;
     item.documents ||= {};
     const history = application.messages.join('\n');
+    let readyToMark = application.files.length > 0;
+    const attachmentCounts = new Map();
+    for (const { name } of application.files) {
+      attachmentCounts.set(name, (attachmentCounts.get(name) || 0) + 1);
+    }
     for (const file of application.files) {
-      if (Object.values(item.documents).some(entry => entry.name === file.name && !entry.manual)) continue;
+      const checked = Object.entries(item.documents).some(([key, entry]) =>
+        entry.name === file.name && !entry.manual && entry.reviewed && storedDocument.get(row.id, item.id, key));
+      if (checked && attachmentCounts.get(file.name) === 1) continue;
       try {
         const bytes = await file.download();
-        storeDocument(row.id, item, { name:file.name, bytes }, await readCv(file.name, bytes), false);
+        const text = await readCv(file.name, bytes);
+        storeDocument(row.id, item, { name: file.name, bytes }, text, false);
+        if (!text.trim()) {
+          readyToMark = false;
+          issues.push('Bewerbung ' + item.id + ': Ein Anhang enthält keinen auswertbaren Text.');
+        }
       } catch {
-        issues.push('Bewerbung ' + item.id + ': Ein Anhang konnte nicht heruntergeladen werden.');
+        readyToMark = false;
+        issues.push('Bewerbung ' + item.id + ': Ein Anhang konnte nicht übernommen werden.');
       }
     }
     const cv = Object.values(item.files).join('\n');
@@ -309,7 +323,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       upsert.run(row.id, item.id, encode(item));
     }
     if (item.sendUncertain) issues.push('Bewerbung ' + item.id + ': Versandstatus im Portal prüfen.');
-    return true;
+    return readyToMark;
   }
 
   async function tick() {
