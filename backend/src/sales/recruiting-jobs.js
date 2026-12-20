@@ -132,6 +132,14 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     return { unread: updates(id).length, acknowledged: removed === 1 };
   }
 
+  const markUnread = db.transaction((owner, id, key) => {
+    candidateFor(owner, id, key);
+    const previous = updates(id).find(change => change.candidate === key);
+    if (!previous) recordUpdate.run(id, key, 'manual');
+    const changes = updates(id);
+    return { unread: changes.length, update: changes.find(change => change.candidate === key) };
+  });
+
   function archive(owner, id) {
     const row = owned(owner, id);
     save.run(encode({ ...parse(row), enabled: false, archived: true }), null, row.started, id);
@@ -208,6 +216,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
       } else manual[field] = value.trim();
     }
     upsert.run(id, key, encode({ ...item, manual }));
+    return Object.fromEntries(Object.keys(values).filter(field => editable.includes(field)).map(field => [field, manual[field]]));
   }
 
   async function readCv(name, bytes) {
@@ -424,5 +433,5 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     if (ids.some(id => !byId.has(id))) throw error('Unbekannte Spalte.');
     return configure(owner, ids.map(id => byId.get(id)));
   }
-  return { list, create, schedule, detail, updateAd, ad, createCandidate, editCandidate, document, uploadDocument, importCandidates, editJob, markSeen, archive, getColumns, configure, reorder, beginGuided, guidedStatus, guidedCandidate };
+  return { list, create, schedule, detail, updateAd, ad, createCandidate, editCandidate, document, uploadDocument, importCandidates, editJob, markSeen, markUnread, archive, getColumns, configure, reorder, beginGuided, guidedStatus, guidedCandidate };
 };

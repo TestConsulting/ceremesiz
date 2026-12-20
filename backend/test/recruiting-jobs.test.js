@@ -194,7 +194,15 @@ test('Manuelle Bewerber sind im gewählten Job bearbeitbar', () => {
   assert.throws(() => jobs.createCandidate(2, id, 'Testperson'), { status: 404 });
   const person = jobs.createCandidate(1, id, '  Testperson  ');
   assert.match(person.id, /^manual-/);
-  jobs.editCandidate(1, id, person.id, { fit: '8' });
+  assert.deepEqual(jobs.editCandidate(1, id, person.id, { fit: '8', next: 'Termin klären' }),
+    { fit: 8, next: 'Termin klären' });
+  assert.throws(() => jobs.markUnread(2, id, person.id), { status: 404 });
+  const marked = jobs.markUnread(1, id, person.id);
+  assert.equal(marked.update.kind, 'manual');
+  assert.equal(marked.unread, 1);
+  assert.deepEqual(jobs.markUnread(1, id, person.id), marked);
+  assert.equal(jobs.detail(1, id).candidates[0].update, 'manual');
+  assert.deepEqual(jobs.markSeen(1, id, person.id, marked.update.seq), { unread: 0, acknowledged: true });
   assert.deepEqual(jobs.detail(1, id).candidates.map(entry => [entry.name, entry.fit, entry.documents]), [
     ['Testperson', 8, []],
   ]);

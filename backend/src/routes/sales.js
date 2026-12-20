@@ -115,8 +115,8 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
   router.post('/recruiting-jobs/:id/candidates', ...write, (req, res) =>
     res.status(201).json(recruiting.createCandidate(req.user.id, req.params.id, req.body?.name)));
   router.post('/recruiting-jobs/:id/candidates/:key', ...write, (req, res) => {
-    recruiting.editCandidate(req.user.id, req.params.id, req.params.key, req.body?.values || {}, req.body?.remove === true);
-    res.json({ ok: true });
+    const values = recruiting.editCandidate(req.user.id, req.params.id, req.params.key, req.body?.values || {}, req.body?.remove === true);
+    res.json({ ok: true, values });
   });
   router.post('/recruiting-jobs/:id/edit', ...write, (req, res) => {
     recruiting.editJob(req.user.id, req.params.id, req.body || {});
@@ -124,6 +124,9 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
   });
   router.post('/recruiting-jobs/:id/candidates/:key/seen', ...write, (req, res) => {
     res.json(recruiting.markSeen(req.user.id, req.params.id, req.params.key, req.body?.seq));
+  });
+  router.post('/recruiting-jobs/:id/candidates/:key/unread', ...write, (req, res) => {
+    res.json(recruiting.markUnread(req.user.id, req.params.id, req.params.key));
   });
   router.post('/recruiting-jobs/:id/archive', ...write, (req, res) => {
     recruiting.archive(req.user.id, req.params.id);
