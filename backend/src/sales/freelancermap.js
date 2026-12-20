@@ -2,6 +2,7 @@ const { chromium } = require('playwright');
 const { stat, readFile } = require('node:fs/promises');
 
 const origin = 'https://www.freelancermap.de';
+const loginUrl = origin + '/login';
 const inbox = origin + '/app/pobox/main';
 const verificationHosts = ['www.google.com', 'www.gstatic.com', 'recaptcha.google.com'];
 
@@ -21,9 +22,9 @@ async function dismiss(page, name) {
 }
 
 async function openInbox(page, account, step, report = () => {}) {
-  step('Freelancermap-Postfach konnte vom Server nicht geladen werden.');
-  await page.goto(inbox, { waitUntil: 'domcontentloaded' });
-  report('Freelancermap wurde geöffnet.');
+  step('Die offizielle Freelancermap-Anmeldeseite konnte vom Server nicht geladen werden.');
+  await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
+  report('Die offizielle Freelancermap-Anmeldeseite wurde geöffnet.');
   step('Der Cookie-Dialog von Freelancermap konnte nicht bestätigt werden.');
   const requiredCookies = page.locator('#onetrust-reject-all-handler:visible').or(
     page.getByRole('button', { name:/^(?:Nur (?:unbedingt )?(?:notwendige|erforderliche) Cookies|Alle ablehnen)$/i })
@@ -39,16 +40,13 @@ async function openInbox(page, account, step, report = () => {}) {
   } else {
     report('Kein Cookie-Banner zur Bestätigung angezeigt.');
   }
-  const login = page.getByRole('button', { name: 'Anmelden', exact: true }).filter({ visible:true }).first();
   const password = page.locator('input[type=password]:visible').first();
   const applications = page.getByRole('button', { name: /Eingegangene Bewerbungen/ }).filter({ visible:true }).first();
   step('Im Freelancermap-Postfach wurde weder der Login noch die Bewerbungsliste gefunden.');
-  await password.or(login).or(applications).first().waitFor({ state:'visible' });
+  await password.or(applications).first().waitFor({ state:'visible' });
   if (!await applications.isVisible()) {
     step('Das Freelancermap-Anmeldeformular konnte nicht geöffnet oder ausgefüllt werden.');
-    if (!await password.isVisible()) await login.click();
-    await password.waitFor();
-    if (new URL(page.url()).origin !== origin) throw Error('Freelancermap meldet ein unerwartetes Anmeldeziel.');
+    if (new URL(page.url()).origin !== origin || new URL(page.url()).pathname !== '/login') throw Error('Freelancermap meldet ein unerwartetes Anmeldeziel.');
     const primaryPassword = page.locator('input#password[type=password]:visible');
     const passwordField = await primaryPassword.count() === 1 ? primaryPassword : password;
     const form = page.locator('form').filter({ has:passwordField });
@@ -64,18 +62,15 @@ async function openInbox(page, account, step, report = () => {}) {
       throw Error('Freelancermap-Anmeldefelder stimmen nicht mit dem gespeicherten Zugang überein.');
     }
     report('Die Login-Felder stimmen mit dem gespeicherten Zugang überein.');
-    const loginPath = new URL(page.url()).pathname;
     step('Nach der Freelancermap-Anmeldung wurde die Bewerbungsliste nicht angezeigt. Zugangsdaten und mögliche Sicherheitsabfragen prüfen.');
     const submit = form.getByRole('button', { name:'Anmelden', exact:true });
     try {
       if (await submit.count() === 1) await submit.click();
       else await passwordField.press('Enter');
       report('Anmeldung abgesendet. Warte auf die Portalantwort.');
-      if (loginPath === '/login') {
-        await page.waitForURL(url => url.origin === origin && url.pathname !== '/login', { timeout:20000 });
-        if (new URL(page.url()).pathname !== new URL(inbox).pathname) {
-          await page.goto(inbox, { waitUntil:'domcontentloaded' });
-        }
+      await page.waitForURL(url => url.origin === origin && url.pathname !== '/login', { timeout:20000 });
+      if (new URL(page.url()).pathname !== new URL(inbox).pathname) {
+        await page.goto(inbox, { waitUntil:'domcontentloaded' });
       }
       await applications.waitFor({ timeout:20000 });
     } catch (failure) {
