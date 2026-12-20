@@ -240,6 +240,7 @@ function viewContractWorkspace(settings = false) {
     done: '<path d="m5 12 4 4L19 6"/>',
     delete: '<path d="M3 6h18M9 6V3h6v3m4 0-1 14H6L5 6m5 4v6m4-6v6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    onedrive: '<path d="M7 18H6a4 4 0 1 1 1-7.9 6 6 0 0 1 11.6 1.4A3.3 3.3 0 0 1 19 18h-2m-5 2v-8m-3 3 3-3 3 3"/>',
     move: '<circle cx="9" cy="5" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="19" r="1"/>',
   };
   function docAction(action, label, doc, pressed) {
@@ -258,6 +259,7 @@ function viewContractWorkspace(settings = false) {
   function documentActions(doc, fromServices = false) {
     return '<div class="contract-doc-toolbar">' + docAction('open', 'Ansehen', doc) +
       (fromServices && !doc.uploaded ? docAction('plus', 'Neuen Leistungsschein aus diesem erstellen', doc) : '') +
+      (fromServices ? docAction('onedrive', 'In OneDrive ablegen', doc) : '') +
       docAction('rename', doc.type === 'service' ? 'Leistungsschein bearbeiten' : 'Dateiname und Zeitraum bearbeiten', doc) +
       (!doc.uploaded && /\.docx$/i.test(doc.filename) ? docAction('edit', 'Word-Fassung bearbeiten', doc) : '') +
       (canDeleteDocument(doc) ? docAction('delete', doc.uploaded ? 'Hochgeladene Datei löschen' : 'Entwurf löschen', doc) : '') +
@@ -279,6 +281,15 @@ function viewContractWorkspace(settings = false) {
   function pairedFiles(doc, signedPdf) {
     return '<div class="contract-file-pair">' + pairedFileRow(doc, 'DOCX') + pairedFileRow(signedPdf, 'PDF') + '</div>';
   }
+  function driveStatus(doc) {
+    if (!doc.driveUploadedAt) return 'Offen';
+    return doc.driveCurrent && doc.driveFilename === doc.filename ? 'Hochgeladen' : 'Änderung offen';
+  }
+  function driveSummary(files) {
+    return '<div class="contract-drive-summary">' + files.map(file =>
+      '<span data-state="' + (driveStatus(file) === 'Hochgeladen' ? 'saved' : 'open') + '">' +
+      (/\.pdf$/i.test(file.filename) ? 'PDF' : 'DOCX') + ' · ' + driveStatus(file) + '</span>').join('') + '</div>';
+  }
   function docCard(doc, movable = false) {
     const format = /\.pdf$/i.test(doc.filename) ? 'PDF' : 'DOCX';
     const signedPdf = doc.signedPdfId && documents.find(item => item.id === doc.signedPdfId);
@@ -297,7 +308,9 @@ function viewContractWorkspace(settings = false) {
       '<div class="contract-doc-info">' + (signedPdf ? '' : '<strong>' + esc(doc.filename) + '</strong><small>' +
       (doc.uploaded ? 'Hochgeladen · ' : '') + date + '</small>') +
       '<span class="contract-period" data-empty="' + !(period?.start || period?.end) + '">' + esc(periodLabel(period)) + '</span></div>' +
-      fileActions + (signedPdf ? '<div class="contract-doc-toolbar">' + button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) +
+      fileActions + '<div class="contract-drive"><span>OneDrive</span>' +
+      driveSummary(signedPdf ? [doc, signedPdf] : [doc]) + docAction('onedrive', 'In OneDrive ablegen', doc) + '</div>' +
+      (signedPdf ? '<div class="contract-doc-toolbar">' + button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) +
         docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>' : documentActions(doc)) + '</article>';
   }
 
@@ -497,6 +510,104 @@ function viewContractWorkspace(settings = false) {
       message.textContent = pdfId ? 'Signiertes PDF mit dem Word-Dokument verknüpft.' : 'PDF wird wieder als eigene Karte angezeigt.';
     }
   }
+  function openDrive(doc) {
+    const linked = documents.find(item => item.id === doc.signedPdfId);
+    const files = linked ? [doc, linked] : [doc];
+    const dialog = document.createElement('dialog');
+    dialog.className = 'contract-drive-dialog';
+    dialog.setAttribute('aria-labelledby', 'contract-drive-title');
+    dialog.innerHTML = '<form><h2 id="contract-drive-title">In OneDrive ablegen</h2>' +
+      '<label>Ordner unter 03. Vertragswesen <input name="folder" maxlength="1600" placeholder="z. B. 01. Kunden/…"></label>' +
+      '<div class="contract-actions"><button type="button" class="btn" data-parent>Eine Ebene höher</button>' +
+      '<button type="button" class="btn" data-browse>Ordner anzeigen</button></div>' +
+      '<label>Unterordner <select data-subfolders><option value="">Auswählen</option></select></label>' +
+      '<fieldset><legend>Dateien für den Upload</legend>' + files.map(file =>
+      '<label><input type="checkbox" name="file" value="' + esc(file.id) + '"' +
+      (driveStatus(file) === 'Hochgeladen' ? '' : ' checked') + '> <b>' + esc(file.filename) +
+      '</b> · <span data-drive-status>' + driveStatus(file) + '</span>' + (file.driveUploadedAt ? '<small>Zuletzt abgelegt unter ' +
+      esc('03. Vertragswesen' + (file.driveFolder ? '/' + file.driveFolder : '') + '/' + file.driveFilename) + '</small>' : '') + '</label>').join('') +
+      '</fieldset><p role="status"></p><div class="contract-actions">' +
+      '<button type="button" class="btn" data-close>Abbrechen</button><button type="submit" class="btn primary">Upload bestätigen</button></div></form>';
+    shell.append(dialog);
+    const form = dialog.querySelector('form');
+    const folder = form.elements.folder;
+    const subfolders = dialog.querySelector('[data-subfolders]');
+    const feedback = dialog.querySelector('[role=status]');
+    folder.value = doc.driveFolder ?? linked?.driveFolder ?? '';
+    const readFolder = () => folder.value.trim().replaceAll('\\', '/')
+      .replace(/^(?:[A-Za-z]:\/.*?\/Z_TestConsulting CC GmbH\/)?03\. Vertragswesen(?:\/|$)/i, '').replace(/\/+$/, '');
+    let working = false, lookup = 0;
+    async function browse() {
+      const request = ++lookup;
+      const relative = readFolder();
+      folder.value = relative;
+      subfolders.replaceChildren(new Option('Ordner werden geladen …', ''));
+      feedback.textContent = '';
+      try {
+        const { folders } = await workspaceRequest('/workspace/onedrive/folders?folder=' + encodeURIComponent(relative));
+        if (request !== lookup || working) return;
+        subfolders.replaceChildren(new Option(folders.length ? 'Auswählen' : 'Keine Unterordner', ''),
+          ...folders.sort((a, b) => a.localeCompare(b, 'de')).map(name => new Option(name, name)));
+      } catch (error) {
+        if (request !== lookup || working) return;
+        subfolders.replaceChildren(new Option('Auswählen', ''));
+        feedback.textContent = error.message;
+      }
+    }
+    folder.oninput = () => {
+      lookup++;
+      subfolders.replaceChildren(new Option('Ordner anzeigen', ''));
+    };
+    subfolders.onchange = () => {
+      if (!subfolders.value) return;
+      folder.value = [readFolder(), subfolders.value].filter(Boolean).join('/');
+      void browse();
+    };
+    dialog.querySelector('[data-parent]').onclick = () => {
+      folder.value = readFolder().split('/').slice(0, -1).join('/');
+      void browse();
+    };
+    dialog.querySelector('[data-browse]').onclick = browse;
+    dialog.querySelector('[data-close]').onclick = () => dialog.close();
+    dialog.oncancel = event => { if (working) event.preventDefault(); };
+    dialog.onclose = () => dialog.remove();
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (working) return;
+      const relative = readFolder();
+      const selected = new FormData(form).getAll('file');
+      if (!selected.length) { feedback.textContent = 'Wähle mindestens eine Datei.'; return; }
+      working = true;
+      for (const control of form.elements) control.disabled = true;
+      feedback.textContent = 'Upload läuft …';
+      const results = [];
+      let failed = false;
+      for (const file of files.filter(item => selected.includes(item.id))) {
+        try {
+          const result = await workspaceRequest('/workspace/documents/' + file.id + '/onedrive', {
+            method: 'POST', body: { folder: relative, confirmed: true },
+          });
+          results.push(file.filename + (result.current ? ' hochgeladen.' : ' hochgeladen. Die aktuelle Fassung wurde inzwischen geändert.'));
+          const checkbox = form.querySelector('input[value="' + CSS.escape(file.id) + '"]');
+          checkbox.checked = !result.current;
+          checkbox.closest('label').querySelector('[data-drive-status]').textContent = result.current ? 'Hochgeladen' : 'Änderung offen';
+        } catch (error) {
+          failed = true;
+          results.push(file.filename + ' · ' + error.message);
+        }
+      }
+      try {
+        await load();
+        if (dialog.isConnected) redraw();
+      } catch (error) { results.push(error.message); }
+      working = false;
+      for (const control of form.elements) control.disabled = false;
+      feedback.textContent = results.join(' ');
+      if (!failed) dialog.querySelector('[data-close]').textContent = 'Schließen';
+    };
+    dialog.showModal();
+    void browse();
+  }
   function editDocumentDetails(doc) {
     const { start = '', end = '', manual } = doc.period || {};
     scene('<div class="contract-actions">' + button('back-doc-details', 'Zurück') + '<h2>Dokument bearbeiten</h2></div>' +
@@ -517,7 +628,9 @@ function viewContractWorkspace(settings = false) {
         const body = Object.fromEntries(new FormData(form));
         if (!manual && body.start === start && body.end === end) body.start = body.end = '';
         if (!doc.serviceNumberManual && body.serviceNumber === doc.serviceNumber) delete body.serviceNumber;
+        const previousName = doc.filename;
         Object.assign(doc, await workspaceRequest('/workspace/documents/' + doc.id + '/details', { method: 'PUT', body }));
+        if (doc.filename !== previousName) doc.driveCurrent = false;
         if (form.isConnected) { redraw(); message.textContent = 'Dokumentdaten gespeichert.'; }
       } catch (error) { message.textContent = error.message; }
       finally { event.submitter.disabled = false; }
@@ -889,6 +1002,7 @@ function viewContractWorkspace(settings = false) {
       if (action === 'upload-signature') target.parentElement.querySelector('[data-signed-for]').click();
       if (action === 'upload-document') content.querySelector('[data-document-file="' + value + '"]').click();
       if (action === 'new' || action === 'configure') await editor(value);
+      if (action === 'onedrive' && doc) openDrive(doc);
       if (action === 'open') await openDocument(value);
       if (action === 'rename' && doc) editDocumentDetails(doc);
       if (action === 'delete' && canDeleteDocument(doc)) {

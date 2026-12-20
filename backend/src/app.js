@@ -80,7 +80,7 @@ function createApp(options = {}) {
   app.use('/api/sales', require('./routes/sales')({ db, allowedOrigins, access:salesAccess, recruitingDrive:fibu.recruitingDrive, recruitingCompanyFor:fibu.recruitingCompanyFor }));
   app.use('/api/freelancers', require('./routes/freelancers')({
     db, allowedOrigins, secret: process.env.FREELANCER_RECORD_SECRET || secret,
-    publicUrl: process.env.FREELANCER_FORM_URL,
+    publicUrl: process.env.FREELANCER_FORM_URL, contractDrive: fibu.contractDrive,
   }));
   app.use('/api', (req, res) => res.status(404).json({ error: 'Nicht gefunden' }));
 

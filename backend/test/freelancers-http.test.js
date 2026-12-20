@@ -15,7 +15,26 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
   for (const firstName of ['Creator', 'Reader']) {
     await upsertUser({ email: firstName.toLowerCase() + '@example.invalid', firstName, lastName: 'Test', password });
   }
-  const server = createApp({ sessionSecret: 'synthetic-freelancer-test-secret' }).listen(0, '127.0.0.1');
+  const driveUploads = [];
+  const server = createApp({
+    sessionSecret: 'synthetic-freelancer-test-secret',
+    fibu: {
+      config: { mode: 'cloud', companies: { tc: { enabled: true, cloud: { rootPath: 'TestConsulting' } } } },
+      ms: {
+        canWrite: () => true,
+        recruitingDrive: {
+          list: async (_owner, company, folder) => {
+            assert.equal(company, 'tc');
+            assert.equal(folder, '03. Vertragswesen/01. Kunden');
+            return [{ folder: true, name: 'Testkunde' }, { file: true, name: 'Vertrag.pdf' }];
+          },
+          putContractFile: async (_owner, company, folder, name, bytes, type) => {
+            driveUploads.push({ company, folder, name, type, content: bytes.subarray(0, 5).toString() });
+          },
+        },
+      },
+    },
+  }).listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   const headers = { 'Content-Type': 'application/json', origin };
@@ -312,6 +331,23 @@ test('Einladungslink legt einmalig eine interne Akte mit verschlüsselter IBAN a
     const { id: signedId } = await signedUpload.json();
     let pair = (await listWorkspace()).documents;
     assert.equal(pair.find(doc => doc.id === oldDraft.id).signedPdfId, signedId);
+    const folders = await fetch(origin + workspace + '/onedrive/folders?folder=' + encodeURIComponent('01. Kunden'), { headers: reader });
+    assert.deepEqual(await folders.json(), { folders: ['Testkunde'] });
+    const destination = workspace + '/documents/' + signedId + '/onedrive';
+    assert.equal((await post(destination, { folder: '../01. Kunden', confirmed: true }, reader)).status, 400);
+    assert.equal((await post(destination, { folder: '01. Kunden/Testkunde' }, reader)).status, 400);
+    assert.equal(driveUploads.length, 0);
+    const exportPdf = await post(destination, { folder: '01. Kunden/Testkunde', confirmed: true }, reader);
+    assert.deepEqual(await exportPdf.json(), { uploaded: true, current: true });
+    assert.deepEqual(driveUploads, [{
+      company: 'tc', folder: '03. Vertragswesen/01. Kunden/Testkunde',
+      name: pair.find(doc => doc.id === signedId).filename, type: 'application/pdf', content: '%PDF-',
+    }]);
+    const exported = (await listWorkspace()).documents;
+    assert.equal(exported.find(doc => doc.id === signedId).driveCurrent, 1);
+    assert.equal(exported.find(doc => doc.id === oldDraft.id).driveUploadedAt, null);
+    assert.equal((await updateWorkspace('/documents/' + signedId + '/name', { filename: 'Umbenannt.pdf' })).status, 200);
+    assert.equal((await listWorkspace()).documents.find(doc => doc.id === signedId).driveCurrent, 0);
     assert.equal(pair.find(doc => doc.id === signedId).signedForId, oldDraft.id);
     assert.equal(pair.find(doc => doc.id === signedId).status, 'signed');
     assert.equal((await uploadSignedPdf(file.id, oldDraft.id)).status, 409);

@@ -54,13 +54,17 @@ function parseDetails(body) {
   return emailPattern.test(result.email) && validIban(result.iban) ? result : null;
 }
 
-module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl }) {
+module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl, contractDrive }) {
   const router = express.Router();
   const sameOrigin = requireSameOriginJson(allowedOrigins);
   const templates = contractTemplates(db);
   const contracts = contractHistory(db, secret);
   const key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'freelancer-record-v1', 32));
   db.exec(`
+    CREATE TABLE IF NOT EXISTS freelancer_contract_onedrive (
+      id TEXT PRIMARY KEY NOT NULL REFERENCES freelancer_contract_history(id) ON DELETE CASCADE,
+      folder TEXT NOT NULL, filename TEXT NOT NULL, revision BLOB NOT NULL, uploaded_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS freelancer_contract_order (
       id TEXT PRIMARY KEY REFERENCES freelancer_contract_history(id) ON DELETE CASCADE,
       position INTEGER NOT NULL
@@ -304,18 +308,66 @@ module.exports = function freelancers({ db, allowedOrigins, secret, publicUrl })
     const records = db.prepare(`SELECT r.id, r.name, r.email, COALESCE(e.category, 'freelancer') AS category
       FROM freelancer_records r LEFT JOIN freelancer_employment e ON e.record_id=r.id ORDER BY r.name COLLATE NOCASE`).all();
     const documents = db.prepare(`SELECT h.id, h.type, h.record_id AS recordId, h.created, h.filename, h.payload,
+      od.folder AS driveFolder, od.filename AS driveFilename, od.uploaded_at AS driveUploadedAt,
+      (od.filename=h.filename AND od.revision=substr(h.document,1,12)) AS driveCurrent,
       COALESCE(w.status, 'complete') AS status, COALESCE(w.done, 0) AS done, u.id IS NOT NULL AS uploaded, o.position, s.pdf_id AS signedPdfId, p.word_id AS signedForId
       FROM freelancer_contract_history h LEFT JOIN freelancer_contract_workflow w ON w.id=h.id
       LEFT JOIN freelancer_contract_uploads u ON u.id=h.id
       LEFT JOIN freelancer_contract_order o ON o.id=h.id
       LEFT JOIN freelancer_project_signatures s ON s.word_id=h.id
       LEFT JOIN freelancer_project_signatures p ON p.pdf_id=h.id
+      LEFT JOIN freelancer_contract_onedrive od ON od.id=h.id
       ORDER BY h.created DESC, h.rowid DESC`).all().map(row => {
       const { payload, ...entry } = row;
       return { ...entry, ...contracts.details(row) };
     });
     res.json({ records, documents });
   });
+  function driveFolder(value) {
+    return typeof value === 'string' && value.length < 1500 &&
+      (value === '' || value.split('/').every(part => part && part !== '.' && part !== '..' &&
+        !/[\\:*?"<>|\p{Cc}]/u.test(part))) ? value : null;
+  }
+  function driveError(error, res, next) {
+    if (error.graphStatus === 404) return res.status(404).json({ error: 'Dieser OneDrive-Ordner wurde nicht gefunden.' });
+    if (error.graphStatus === 403) return res.status(403).json({ error: 'Kein Zugriff auf den Zielordner in OneDrive.' });
+    if (error.status >= 400 && error.status < 500) return res.status(error.status).json({ error: error.message });
+    if (error.graphStatus) return res.status(502).json({ error: 'OneDrive ist gerade nicht erreichbar oder die Microsoft-Anmeldung muss erneuert werden.' });
+    next(error);
+  }
+  router.get('/workspace/onedrive/folders', async (req, res, next) => {
+    const folder = driveFolder(req.query.folder ?? '');
+    if (folder === null) return res.status(400).json({ error: 'Ungültiger OneDrive-Ordner.' });
+    if (!contractDrive) return res.status(503).json({ error: 'OneDrive für TestConsulting ist nicht eingerichtet.' });
+    try {
+      res.json({ folders: await contractDrive.folders(req.user, folder) });
+    } catch (error) { driveError(error, res, next); }
+  });
+
+  const saveDriveReceipt = db.prepare(`
+    INSERT INTO freelancer_contract_onedrive VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET folder=excluded.folder, filename=excluded.filename,
+      revision=excluded.revision, uploaded_at=excluded.uploaded_at`);
+  router.post('/workspace/documents/:id/onedrive', sameOrigin, requireCsrf, async (req, res, next) => {
+    const folder = driveFolder(req.body?.folder);
+    if (folder === null || req.body?.confirmed !== true) return res.status(400).json({ error: 'Bitte Zielordner und Upload bestätigen.' });
+    if (!contractDrive) return res.status(503).json({ error: 'OneDrive für TestConsulting ist nicht eingerichtet.' });
+    const row = contracts.get(req.params.id);
+    if (!row) return res.status(404).json({ error: 'Dokument nicht gefunden.' });
+    const pdf = /\.pdf$/i.test(row.filename);
+    if (documentFilename(row.filename, pdf ? 'pdf' : 'docx') !== row.filename) {
+      return res.status(400).json({ error: 'Bitte zuerst einen gültigen Dateinamen vergeben.' });
+    }
+    try {
+      await contractDrive.upload(req.user, folder, row.filename, contracts.document(row), pdf ? pdfType : docxType);
+      const current = contracts.get(row.id);
+      if (!current) return res.status(409).json({ error: 'Die Datei wurde während des Uploads aus der Vertragsverwaltung entfernt.' });
+      saveDriveReceipt.run(row.id, folder, row.filename, row.document.subarray(0, 12), new Date().toISOString());
+      res.json({ uploaded: true, current: current.filename === row.filename &&
+        current.document.subarray(0, 12).equals(row.document.subarray(0, 12)) });
+    } catch (error) { driveError(error, res, next); }
+  });
+
   router.post('/workspace/records', sameOrigin, requireCsrf, (req, res) => {
     const { category } = req.body;
     if (!['freelancer', 'employee'].includes(category)) return res.sendStatus(400);

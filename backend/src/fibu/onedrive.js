@@ -44,6 +44,22 @@ function oneDrive({graph,config}){
    const folder=await graph(owner,company,route(company,parent));if(!folder.folder||folder.remoteItem)fail('Zielordner nicht freigegeben.');
    await graph(owner,company,route(company,parent)+':/children',{method:'POST',body:JSON.stringify({name:'_ASTRA_Originale',folder:{},'@microsoft.graph.conflictBehavior':'fail'})});return relative;
   },
+  async putContractFile(owner,company,parent,name,bytes,type){
+   cleanPath(name);
+   if(name.includes('/')||! /\.(pdf|docx)$/i.test(name)||!bytes.length||bytes.length>25*1024*1024)fail('Ungültige Vertragsdatei für OneDrive.',400);
+   const folder=await graph(owner,company,route(company,parent));
+   if(!folder.folder||folder.remoteItem)fail('OneDrive-Zielordner nicht verfügbar.',400);
+   const target=parent+'/'+name;
+   try{
+    await graph(owner,company,route(company,target)+':/content?@microsoft.graph.conflictBehavior=fail',{
+     method:'PUT',headers:{'Content-Type':type},body:bytes
+    });
+   }catch(error){
+    if(![409,412].includes(error.graphStatus))throw error;
+    const existing=await this.download(owner,company,target);
+    if(!bytes.equals(existing.bytes))fail('Im Zielordner gibt es bereits eine andere Datei namens „'+name+'“. Bitte wähle einen anderen Ordner oder Dateinamen.',409);
+   }
+  },
   async putPdf(owner,company,relative,bytes,expectedEtag){
    cleanPath(relative);if(!/\.pdf$/i.test(relative)||bytes.length>25*1024*1024||bytes.subarray(0,5).toString()!=='%PDF-')fail('Nur verifizierte PDF-Ausgaben bis 25 MB schreiben.');
    return graph(owner,company,route(company,relative)+':/content'+(expectedEtag?'':'?@microsoft.graph.conflictBehavior=fail'),{method:'PUT',headers:{'Content-Type':'application/pdf',...(expectedEtag?{'If-Match':expectedEtag}:{})},body:bytes});

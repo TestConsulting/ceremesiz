@@ -24,6 +24,20 @@ module.exports=function fibuRoutes({db,allowedOrigins,config=loadConfig(),ms,por
       },
     };
     router.recruitingCompanyFor = user => companyFor(config, user, 'tc');
+    const contractsRoot = '03. Vertragswesen';
+    const contractPath = relative => contractsRoot + (relative ? '/' + relative : '');
+    router.contractDrive = {
+      async folders(user, relative) {
+        companyFor(config, user, 'tc');
+        const entries = await drive.list(user.id, 'tc', contractPath(relative));
+        return entries.filter(item => item.folder).map(item => item.name);
+      },
+      async upload(user, relative, name, bytes, type) {
+        companyFor(config, user, 'tc');
+        if (!directMs.canWrite(user.id, 'tc')) fail('Bitte OneDrive für TestConsulting in den FiBu-Einstellungen mit Schreibzugriff verbinden.', 409);
+        await drive.putContractFile(user.id, 'tc', contractPath(relative), name, bytes, type);
+      },
+    };
   }
   const portals=require('../fibu/portals').portals({db,store,execute:portalExecute});
   const worker=engine({store,config,ms,portals}),cloud=require('../fibu/cloud').cloudWorker({store,worker,ms});
