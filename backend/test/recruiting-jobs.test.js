@@ -184,3 +184,18 @@ test('Windows-Helfer erhält die Markierungsfreigabe erst nach abgeschlossenem C
   assert.equal((await post('finish', {})).status, 200);
   assert.equal((await post('candidate', entry)).status, 401);
 });
+
+test('Manuelle Bewerber sind im gewählten Job bearbeitbar', () => {
+  const jobs = createJobs({ db: new Database(':memory:'), vault: {} });
+  const { id } = jobs.create(1, {
+    name: 'Manuell', project: 'https://www.freelancermap.de/projekt/manuell', interval: 60,
+  });
+  assert.throws(() => jobs.createCandidate(1, id, '   '), { status: 400 });
+  assert.throws(() => jobs.createCandidate(2, id, 'Testperson'), { status: 404 });
+  const person = jobs.createCandidate(1, id, '  Testperson  ');
+  assert.match(person.id, /^manual-/);
+  jobs.editCandidate(1, id, person.id, { fit: '8' });
+  assert.deepEqual(jobs.detail(1, id).candidates.map(entry => [entry.name, entry.fit, entry.documents]), [
+    ['Testperson', 8, []],
+  ]);
+});

@@ -775,6 +775,7 @@ async function viewSales(page) {
     dialog.showModal();
   }
 
+  const recruitingSort = new Map();
   async function recruitingDetail(id, title) {
     const route = '/recruiting-jobs/' + encodeURIComponent(id);
     const fileBase = '/api/sales' + route;
@@ -831,13 +832,47 @@ async function viewSales(page) {
         (detail.attachment ? '<a href="' + fileBase + '/advertisement" target="_blank" rel="noopener">' + esc(detail.attachment) + '</a>' : '') +
         '<button type="submit" class="btn primary">Ausschreibung speichern</button></form><h3>Erkannte fachliche Kriterien</h3>' +
         criteria + (detail.attachmentReadable === false ? '<p class="muted">Aus dem Anhang konnte kein Text gelesen werden. Füge bei einem Scan den Ausschreibungstext ein.</p>' : ''))) +
-      panel('Bewerbungen', (demo ? '' : '<form id="recruit-local-import"><label class="field">Bewerbungen aus Importpaket (.json)' +
+      panel('Bewerbungen', '<div class="recruiting-toolbar">' +
+        (!demo ? '<details><summary>Bewerber hinzufügen</summary><form id="recruit-add-candidate">' +
+          '<label class="field">Name<input name="name" required maxlength="150"></label>' +
+          '<button class="btn primary" type="submit">Bewerber anlegen</button></form></details>' : '') +
+        '<label class="field">Sortieren nach <select id="recruit-sort"><option value="">Tabellenreihenfolge</option>' +
+        '<option value="asc">FIT aufsteigend</option><option value="desc">FIT absteigend</option></select></label></div>' +
+        (demo ? '' : '<form id="recruit-local-import"><label class="field">Bewerbungen aus Importpaket (.json)' +
         '<input type="file" name="package" accept=".json,application/json" required></label><div class="actions">' +
         '<button type="submit" class="btn">Importieren</button></div><p role="status" id="recruit-import-status"></p></form>') +
         (rows ? '<div style="overflow:auto"><table class="recruiting-table"><thead><tr>' +
         fields.map(({label}) => '<th scope="col">' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' +
         rows + '</tbody></table></div>' : '<p>Der Job hat noch keine Bewerbungen übernommen.</p>'));
     body.querySelector('#recruit-back').onclick = guard(showRecruiting);
+    const sortControl = body.querySelector('#recruit-sort');
+    const originalRows = [...body.querySelectorAll('tr[data-candidate]')];
+    const byId = new Map(detail.candidates.map(item => [item.id, item]));
+    function sortRows() {
+      const direction = sortControl.value;
+      recruitingSort.set(id, direction);
+      const tableBody = originalRows[0]?.parentElement;
+      if (!tableBody) return;
+      const fit = row => {
+        const value = row.querySelector('[data-candidate-field="fit"]')?.value ?? byId.get(row.dataset.candidate)?.fit;
+        const number = Number(value);
+        return value != null && String(value).trim() && Number.isFinite(number) ? number : null;
+      };
+      const sorted = direction ? [...originalRows].sort((a, b) => {
+        const left = fit(a), right = fit(b);
+        if (left === null || right === null) return Number(left === null) - Number(right === null);
+        return direction === 'asc' ? left - right : right - left;
+      }) : originalRows;
+      tableBody.append(...sorted);
+    }
+    sortControl.value = recruitingSort.get(id) || '';
+    sortControl.onchange = sortRows;
+    if (sortControl.value) sortRows();
+    if (!demo) submit('recruit-add-candidate', async form => {
+      const item = await salesApi(route + '/candidates', { name: form.get('name') });
+      await recruitingDetail(id, title);
+      body.querySelector('tr[data-candidate="' + CSS.escape(item.id) + '"] input')?.focus();
+    });
     for (const control of body.querySelectorAll('[data-seen]')) {
       control.onclick = guard(async () => {
         const row = control.closest('[data-candidate]');

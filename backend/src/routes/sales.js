@@ -112,6 +112,8 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     recruiting.importCandidates(req.user.id, req.params.id, project, entries);
     res.json({ count:entries.length });
   });
+  router.post('/recruiting-jobs/:id/candidates', ...write, (req, res) =>
+    res.status(201).json(recruiting.createCandidate(req.user.id, req.params.id, req.body?.name)));
   router.post('/recruiting-jobs/:id/candidates/:key', ...write, (req, res) => {
     recruiting.editCandidate(req.user.id, req.params.id, req.params.key, req.body?.values || {}, req.body?.remove === true);
     res.json({ ok: true });

@@ -785,6 +785,7 @@ button.org-node:hover{box-shadow:0 0 0 2px var(--co)}
 .bd-move-menu button:disabled{color:var(--muted);cursor:default}
 .bd-scroll{overflow-x:auto;padding-bottom:10px}
 .bd{display:flex;gap:14px;align-items:flex-start;min-width:min-content}
+.bd-col[data-spotlight]{border-color:#b67812;background:#fff6e2;box-shadow:inset 0 0 0 1px #b67812}.bd-col[data-spotlight] .bd-col-h{background:#ffedc5;border-radius:9px 9px 0 0}.bd-spotlight-label{display:block;color:#734606;font-size:11px}.tl-edit[aria-pressed=true].bd-spotlight{color:#734606;background:#fff6e2}
 .bd-col{width:290px;flex:none;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column}
 .bd-col.over{border-color:var(--brass);background:var(--brass-soft)}
 .bd-col-h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
@@ -2426,7 +2427,10 @@ function openBdMoveMenu(event,row){
   menu.style.top=Math.max(8,Math.min(y,innerHeight-menu.offsetHeight-8))+'px';
   (menu.querySelector('button:not(:disabled)')||menu).focus({preventScroll:true});
 }
+const bdDay = new Intl.DateTimeFormat('sv-SE', { timeZone:'Europe/Berlin', year:'numeric', month:'2-digit', day:'2-digit' });
 function viewBoard(){
+  const today=bdDay.format();
+  const spotlight=board.spotlight?.date===today?board.spotlight.column:null;
   const scrollLeft=$('.bd-scroll')?.scrollLeft??0;
   const active=board.cards.filter(k=>!k.archived),archived=board.cards.filter(k=>k.archived);
   if(bdQuickBefore&&!active.some(k=>k.id===bdQuickBefore&&k.col===bdQuick&&bdVisible(k)))bdQuickBefore=null;
@@ -2442,8 +2446,8 @@ function viewBoard(){
       <span class="muted" style="font-size:12px">${open} offen${late?` · <b style="color:var(--bad)">${late} überfällig</b>`:''}</span>
     </div></div>
   <div class="bd-scroll"><div class="bd" id="bd">${board.cols.map(c=>{const cards=active.filter(k=>k.col===c.id),vis=cards.filter(bdVisible);
-    return `<section class="bd-col" data-col="${c.id}" aria-label="Spalte ${esc(c.n)}">
-      <div class="bd-col-h" draggable="true" title="Spalte zum Verschieben ziehen"><b>${esc(c.n)}${c.done?' <span class="pill good" style="font-size:10px;padding:0 6px">fertig</span>':''}</b><span style="display:flex;gap:4px;align-items:center"><span class="bd-count">${vis.length}${vis.length!==cards.length?' / '+cards.length:''}</span><button class="tl-edit" data-coled="${c.id}" aria-label="Spalte ${esc(c.n)} bearbeiten" title="Spalte bearbeiten">✎</button><button type="button" class="tl-edit bd-col-archive" data-col-archive="${c.id}" ${cards.length?'':'disabled'} aria-label="Alle Karten in ${esc(c.n)} archivieren" title="Alle Karten archivieren">${bdArchiveIcon}</button></span></div>
+    return `<section class="bd-col" data-col="${c.id}" ${spotlight===c.id?"data-spotlight":""} aria-label="Spalte ${esc(c.n)}">
+      <div class="bd-col-h" draggable="true" title="Spalte zum Verschieben ziehen"><b>${esc(c.n)}${c.done?' <span class="pill good" style="font-size:10px;padding:0 6px">fertig</span>':''}</b><span style="display:flex;gap:4px;align-items:center"><span class="bd-count">${vis.length}${vis.length!==cards.length?' / '+cards.length:''}</span>${spotlight===c.id?'<small class="bd-spotlight-label">Fokus heute</small>':''}<button type="button" class="tl-edit bd-spotlight" data-col-spotlight="${c.id}" aria-pressed="${spotlight===c.id}" aria-label="Spotlight für ${esc(c.n)}" title="Spotlight für heute">★</button><button class="tl-edit" data-coled="${c.id}" aria-label="Spalte ${esc(c.n)} bearbeiten" title="Spalte bearbeiten">✎</button><button type="button" class="tl-edit bd-col-archive" data-col-archive="${c.id}" ${cards.length?'':'disabled'} aria-label="Alle Karten in ${esc(c.n)} archivieren" title="Alle Karten archivieren">${bdArchiveIcon}</button></span></div>
       <div class="bd-list" data-list="${c.id}">${vis.map((card,i)=>{
         const gap=i===0?'':bdQuick===c.id&&bdQuickBefore===card.id?quickForm(c.id):
           `<button type="button" class="bd-insert" data-qa="${c.id}" data-before="${esc(card.id)}" aria-label="Karte vor ${esc(card.t)} hinzufügen" title="Karte hier hinzufügen"><span aria-hidden="true">+</span></button>`;
@@ -2468,6 +2472,13 @@ function viewBoard(){
   $('#bdAddCard').onclick=()=>openCard(null,board.cols[0]&&board.cols[0].id);
   $('#bdSet').onclick=()=>{bdForm={mode:'set',people:JSON.parse(JSON.stringify(board.people)),cos:JSON.parse(JSON.stringify(board.cos))};renderBdForm()};
   $('#bdAddCol').onclick=()=>{bdForm={mode:'col',id:null,n:'',done:false};renderBdForm()};
+  $$('[data-col-spotlight]').forEach(button=>button.onclick=()=>{
+    const column=button.dataset.colSpotlight;
+    board.spotlight=spotlight===column?null:{column,date:bdDay.format()};
+    saveBoard(board.spotlight?'Spotlight gesetzt':'Spotlight entfernt');
+    viewBoard();
+    $('[data-col-spotlight="'+column+'"]')?.focus({preventScroll:true});
+  });
   $$('[data-col-archive]').forEach(button=>button.onclick=()=>{
     const col=board.cols.find(c=>c.id===button.dataset.colArchive);
     const cards=board.cards.filter(card=>card.col===col.id&&!card.archived);
@@ -2605,6 +2616,7 @@ function bdDeleteColumn(id){
     card.col=remaining[0].id;
   }
   board.cols=remaining;
+  if(board.spotlight?.column===id)board.spotlight=null;
   saveBoard('Spalte gelöscht');
   bdForm=null;
   viewBoard();

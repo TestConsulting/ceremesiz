@@ -115,6 +115,15 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     }
   });
 
+  function createCandidate(owner, id, rawName) {
+    if (owned(owner, id).started) throw error('Bitte warte, bis der laufende Job beendet ist.', 409);
+    const name = typeof rawName === 'string' ? rawName.trim() : '';
+    if (!name || name.length > 150) throw error('Bitte einen Bewerbernamen mit maximal 150 Zeichen eingeben.');
+    const key = 'manual-' + randomUUID();
+    upsert.run(id, key, encode({ id: key, name, files: {}, documents: {}, asked: [] }));
+    return { id: key, name };
+  }
+
   function markSeen(owner, id, candidateId, seq) {
     owned(owner, id);
     if (!Number.isSafeInteger(seq) || seq < 1) throw error('Ungültiger Stand.');
@@ -415,5 +424,5 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     if (ids.some(id => !byId.has(id))) throw error('Unbekannte Spalte.');
     return configure(owner, ids.map(id => byId.get(id)));
   }
-  return { list, create, schedule, detail, updateAd, ad, editCandidate, document, uploadDocument, importCandidates, editJob, markSeen, archive, getColumns, configure, reorder, beginGuided, guidedStatus, guidedCandidate };
+  return { list, create, schedule, detail, updateAd, ad, createCandidate, editCandidate, document, uploadDocument, importCandidates, editJob, markSeen, archive, getColumns, configure, reorder, beginGuided, guidedStatus, guidedCandidate };
 };
