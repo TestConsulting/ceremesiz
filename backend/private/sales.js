@@ -27,7 +27,7 @@ async function viewSales(page) {
   }
   const title={employees:'Master Templates',projects:'Projekte/Freigaben',settings:'Vertriebskonfig',recruiting:'Freelancer','recruiting-config':'freelancermap-Konfig'}[page];
   main.innerHTML=head('tc','Vertrieb',title)+'<div id="sales-error" role="alert"></div><div id="sales-body" class="sales-body"></div>'+
-    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job[data-saved]{border-color:#087542;background:#eef8f1}.recruiting-job progress{display:block;width:100%;height:.65rem;accent-color:#087542}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-column-title{display:flex;align-items:center;gap:.3rem}.recruiting-star{border:0;background:transparent;padding:.1rem .2rem;color:#596761;cursor:pointer;font-size:1rem}.recruiting-star[aria-pressed=true]{color:#8a5906}.recruiting-table [data-starred]{background:#fff8df}.recruiting-table th[data-starred]{background:#fceabb}.recruiting-table [data-starred] input,.recruiting-table [data-starred] textarea{border-color:#c9953e;background:#fffdf5}.recruiting-save-status{display:block;font-size:.73rem;margin-top:.25rem;color:#176544}.recruiting-save-status[data-error]{color:#9e252d}.recruiting-fit-sort{display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap;border:0;background:transparent;color:inherit;font:inherit;padding:0;cursor:pointer}.recruiting-fit-sort span{font-size:.9rem}.sales-body .recruiting-add-form{display:flex;flex-wrap:wrap;align-items:end;gap:.5rem;margin:.5rem 0 1rem}.sales-body .recruiting-add-form[hidden]{display:none}.recruiting-import-actions{flex-wrap:wrap;gap:.5rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table textarea:is([data-candidate-field=reason],[data-candidate-field=next]){min-width:27rem;min-height:5rem;field-sizing:content;resize:vertical;line-height:1.55}.recruiting-table tr[data-update]{background:#fff4d9}.recruiting-table tr[data-update]:hover{background:#ffedc3}.recruiting-job-head{display:flex;align-items:flex-start;gap:.55rem}.recruiting-job-head h3{flex:1}.recruiting-edit{min-width:2.1rem;padding:.2rem .4rem}.recruiting-delete{display:grid;place-items:center;width:2.25rem;height:2.25rem;color:#a52a32}.recruiting-delete svg{width:1.15rem;height:1.15rem}.recruiting-delete:hover{background:#fce8e9;border-color:#dcacb0}.recruiting-delete-dialog{max-width:min(28rem,calc(100vw - 2rem));padding:1.3rem;border:1px solid var(--line);border-radius:12px}.recruiting-delete-dialog::backdrop{background:rgba(15,27,34,.55)}.recruiting-delete-dialog .actions{justify-content:flex-end;gap:.45rem}.recruiting-delete-dialog .recruiting-confirm-delete{background:#a52a32;color:#fff;border-color:#a52a32}.recruiting-unread{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .25rem;border-radius:999px;background:#066449;color:#fff;font-size:.75rem;font-weight:700}.recruiting-unread[hidden]{display:none}.recruiting-row-actions{display:inline-flex;gap:.3rem;white-space:nowrap}.recruiting-row-actions .btn{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0}.recruiting-row-actions svg{width:1rem;height:1rem}.recruiting-update{display:block;color:#765100;font-weight:650;font-size:.78rem;margin-bottom:.3rem}.recruiting-row-actions .recruiting-ack{width:auto;padding:0 .45rem;font-size:.75rem;white-space:nowrap}.recruiting-detail-head{display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem}.recruiting-column-handle{cursor:grab;align-self:center}.recruiting-column-row[data-drop]{outline:2px solid #087542;border-radius:.35rem}.recruiting-communication{color:#765100;font-weight:650;white-space:nowrap}.recruiting-column-row{display:grid;grid-template-columns:auto minmax(8rem,1fr) minmax(12rem,2fr) auto auto;gap:.55rem;align-items:end;border-bottom:1px solid var(--line);padding:.6rem 0}@media(max-width:720px){.recruiting-column-row{grid-template-columns:1fr}}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
+    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job[data-saved]{border-color:#087542;background:#eef8f1}.recruiting-job progress{display:block;width:100%;height:.65rem;accent-color:#087542}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-candidate-name{display:flex;align-items:flex-start;gap:.28rem}.recruiting-candidate-name input{flex:1;min-width:7rem}.recruiting-star{border:0;background:transparent;padding:.1rem .15rem;color:#596761;cursor:pointer;font-size:1rem;flex:none}.recruiting-star[aria-pressed=true]{color:#8a5906}.recruiting-table tr[data-starred],.recruiting-table tr[data-starred]:hover{background:#ffedbb;box-shadow:inset 4px 0 #c88d23}.recruiting-save-status{display:block;font-size:.73rem;margin-top:.25rem;color:#176544}.recruiting-save-status[data-error]{color:#9e252d}.recruiting-fit-sort{display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap;border:0;background:transparent;color:inherit;font:inherit;padding:0;cursor:pointer}.recruiting-fit-sort span{font-size:.9rem}.sales-body .recruiting-add-form{display:flex;flex-wrap:wrap;align-items:end;gap:.5rem;margin:.5rem 0 1rem}.sales-body .recruiting-add-form[hidden]{display:none}.recruiting-import-actions{flex-wrap:wrap;gap:.5rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table textarea:is([data-candidate-field=reason],[data-candidate-field=next]){min-width:27rem;min-height:5rem;field-sizing:content;resize:vertical;line-height:1.55}.recruiting-table tr[data-update]:not([data-starred]){background:#fff4d9}.recruiting-table tr[data-update]:not([data-starred]):hover{background:#ffedc3}.recruiting-job-head{display:flex;align-items:flex-start;gap:.55rem}.recruiting-job-head h3{flex:1}.recruiting-edit{min-width:2.1rem;padding:.2rem .4rem}.recruiting-delete{display:grid;place-items:center;width:2.25rem;height:2.25rem;color:#a52a32}.recruiting-delete svg{width:1.15rem;height:1.15rem}.recruiting-delete:hover{background:#fce8e9;border-color:#dcacb0}.recruiting-delete-dialog{max-width:min(28rem,calc(100vw - 2rem));padding:1.3rem;border:1px solid var(--line);border-radius:12px}.recruiting-delete-dialog::backdrop{background:rgba(15,27,34,.55)}.recruiting-delete-dialog .actions{justify-content:flex-end;gap:.45rem}.recruiting-delete-dialog .recruiting-confirm-delete{background:#a52a32;color:#fff;border-color:#a52a32}.recruiting-unread{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .25rem;border-radius:999px;background:#066449;color:#fff;font-size:.75rem;font-weight:700}.recruiting-unread[hidden]{display:none}.recruiting-row-actions{display:inline-flex;gap:.3rem;white-space:nowrap}.recruiting-row-actions .btn{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0}.recruiting-row-actions svg{width:1rem;height:1rem}.recruiting-update{display:inline-block;flex:none;padding:.22rem .32rem;border-radius:.32rem;background:#fff0c8;color:#765100;font-weight:650;font-size:.72rem;white-space:nowrap}.recruiting-update[hidden]{display:none}.recruiting-row-actions .recruiting-ack{width:auto;padding:0 .45rem;font-size:.75rem;white-space:nowrap}.recruiting-detail-head{display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem}.recruiting-column-handle{cursor:grab;align-self:center}.recruiting-column-row[data-drop]{outline:2px solid #087542;border-radius:.35rem}.recruiting-communication{color:#765100;font-weight:650;white-space:nowrap}.recruiting-column-row{display:grid;grid-template-columns:auto minmax(8rem,1fr) minmax(12rem,2fr) auto auto;gap:.55rem;align-items:end;border-bottom:1px solid var(--line);padding:.6rem 0}@media(max-width:720px){.recruiting-column-row{grid-template-columns:1fr}}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
   const body=main.querySelector('#sales-body'), error=main.querySelector('#sales-error');
   const active=()=>curRoute===route && body.isConnected;
   const guard=fn=>async e=>{
@@ -788,11 +788,10 @@ async function viewSales(page) {
     const fields = detail.columns.filter(column => column.enabled && !detail.hiddenColumns.includes(column.id));
     const showRowActions = fields.some(column => column.id === 'actions');
     if (!showRowActions && (!demo || detail.candidates.some(item => item.update))) fields.push({ id:'actions', label:'Aktionen' });
-    const starsKey = 'recruiting-column-stars:' + id;
+    const starsKey = 'recruiting-candidate-stars:' + id;
     let stars;
     try { stars = new Set(JSON.parse(localStorage.getItem(starsKey) || '[]')); }
     catch { stars = new Set(); }
-    const columnName = label => esc('Spalte „' + label + '“ hervorheben');
     const rowMark = kind => kind === 'new' ? 'Neu' : kind === 'manual' ? 'Ungelesen' : 'Aktualisiert';
     const seenLabel = unread => unread ? '✓ Gesehen' : 'Als ungelesen markieren';
     const rows = detail.candidates.map(item => {
@@ -810,7 +809,9 @@ async function viewSales(page) {
         (showRowActions ? '<button class="btn" type="button" title="Bewerbung entfernen" aria-label="Bewerbung entfernen" data-remove-row' +
         (demo || !BOOT.salesEditor ? ' disabled' : '') + '>' + icon('M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7') + '</button>' : '') +
         '</div><small class="recruiting-save-status" role="status"></small>';
-      return '<tr data-candidate="' + esc(item.id) + '"' + (item.update ? ' data-update' : '') + '>' +
+      const starred = stars.has(item.id);
+      return '<tr data-candidate="' + esc(item.id) + '"' + (item.update ? ' data-update' : '') +
+        (starred ? ' data-starred' : '') + '>' +
         fields.map(({id:field,label}) => {
           if (field === 'margin') return '<td data-recruit-margin>' + margin + '</td>';
           if (field === 'documents') return '<td>' + documents + '</td>';
@@ -824,12 +825,15 @@ async function viewSales(page) {
           const attrs = ' aria-label="' + esc(label + ' · ' + item.name) + '" data-candidate-field="' + field + '"' +
             (demo || !BOOT.salesEditor ? ' readonly' : '');
           const value = esc(String(item[field] ?? ''));
-          const update = field === 'name' && item.update ? '<span class="recruiting-update">' +
-            rowMark(item.update) + '</span>' : '';
           const multiline = field === 'reason' || field === 'next';
-          return '<td>' + update + (multiline ? '<textarea' + attrs + ' rows="3" maxlength="' +
-            (field === 'reason' ? 2000 : 500) + '">' +
-            value + '</textarea>' : '<input' + attrs + ' value="' + value + '" maxlength="500">') + '</td>';
+          const input = multiline ? '<textarea' + attrs + ' rows="3" maxlength="' +
+            (field === 'reason' ? 2000 : 500) + '">' + value + '</textarea>' :
+            '<input' + attrs + ' value="' + value + '" maxlength="500">';
+          if (field !== 'name') return '<td>' + input + '</td>';
+          return '<td><div class="recruiting-candidate-name"><button class="recruiting-star" type="button" data-star-row ' +
+            'aria-label="' + esc(item.name + ' hervorheben') + '" aria-pressed="' + starred + '">' +
+            (starred ? '★' : '☆') + '</button>' + input + '<span class="recruiting-update"' +
+            (item.update ? '>' + rowMark(item.update) : ' hidden>') + '</span></div></td>';
         }).join('') + '</tr>';
     }).join('');
     const unread = demo ? detail.candidates.filter(item => item.update).length : detail.unread;
@@ -854,30 +858,22 @@ async function viewSales(page) {
         '<button class="btn primary" type="submit">Hinzufügen</button><button class="btn" type="button" data-cancel-add>Abbrechen</button></form>') +
         (rows ? '<div style="overflow:auto"><table class="recruiting-table"><thead><tr>' +
         fields.map(({id: field, label}) => '<th scope="col"' + (field === 'fit' ? ' aria-sort="none"' : '') +
-          '><div class="recruiting-column-title">' +
-          (field === 'fit' ? '<button class="recruiting-fit-sort" type="button">' + esc(label) +
-            '<span aria-hidden="true">↕</span></button>' : esc(label)) +
-          '<button class="recruiting-star" type="button" data-star-column="' + esc(field) + '" aria-label="' +
-          columnName(label) + '" title="' + columnName(label) + '"></button></div></th>').join('') + '</tr></thead><tbody>' +
+          '>' + (field === 'fit' ? '<button class="recruiting-fit-sort" type="button">' + esc(label) +
+            '<span aria-hidden="true">↕</span></button>' : esc(label)) + '</th>').join('') + '</tr></thead><tbody>' +
         rows + '</tbody></table></div>' : '<p>Der Job hat noch keine Bewerbungen übernommen.</p>'));
     body.querySelector('#recruit-back').onclick = guard(showRecruiting);
-    for (const star of body.querySelectorAll('[data-star-column]')) {
-      const field = star.dataset.starColumn;
-      const column = star.closest('th').cellIndex;
-      const table = star.closest('table');
-      const refreshStar = () => {
-        const selected = stars.has(field);
+    for (const star of body.querySelectorAll('[data-star-row]')) {
+      const row = star.closest('[data-candidate]');
+      const candidateId = row.dataset.candidate;
+      star.onclick = () => {
+        const selected = !stars.has(candidateId);
+        if (selected) stars.add(candidateId);
+        else stars.delete(candidateId);
+        try { localStorage.setItem(starsKey, JSON.stringify([...stars])); } catch {}
+        row.toggleAttribute('data-starred', selected);
         star.setAttribute('aria-pressed', String(selected));
         star.textContent = selected ? '★' : '☆';
-        for (const row of table.rows) row.cells[column].toggleAttribute('data-starred', selected);
       };
-      star.onclick = () => {
-        if (stars.has(field)) stars.delete(field);
-        else stars.add(field);
-        try { localStorage.setItem(starsKey, JSON.stringify([...stars])); } catch {}
-        refreshStar();
-      };
-      refreshStar();
     }
     const sortControl = body.querySelector('.recruiting-fit-sort');
     if (sortControl) {
@@ -938,16 +934,15 @@ async function viewSales(page) {
             if (!result.acknowledged) throw Error('Für diese Bewerbung gibt es neuere Änderungen. Bitte den Job erneut öffnen.');
             delete item.update;
             delete item.updateSeq;
-            row.querySelector('.recruiting-update')?.remove();
+            row.querySelector('.recruiting-update').hidden = true;
           } else {
             const result = await salesApi(endpoint + '/unread', {});
             item.update = result.update.kind;
             item.updateSeq = result.update.seq;
             badge.textContent = result.unread;
-            const marker = document.createElement('span');
-            marker.className = 'recruiting-update';
+            const marker = row.querySelector('.recruiting-update');
             marker.textContent = rowMark(item.update);
-            row.querySelector('[data-candidate-field="name"]')?.before(marker);
+            marker.hidden = false;
           }
           badge.hidden = Number(badge.textContent) === 0;
           row.toggleAttribute('data-update', Boolean(item.update));
