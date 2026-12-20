@@ -27,7 +27,7 @@ async function viewSales(page) {
   }
   const title={employees:'Master Templates',projects:'Projekte/Freigaben',settings:'Vertriebskonfig',recruiting:'Freelancer','recruiting-config':'freelancermap-Konfig'}[page];
   main.innerHTML=head('tc','Vertrieb',title)+'<div id="sales-error" role="alert"></div><div id="sales-body" class="sales-body"></div>'+
-    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job[data-saved]{border-color:#087542;background:#eef8f1}.recruiting-job progress{display:block;width:100%;height:.65rem;accent-color:#087542}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table textarea[data-candidate-field=reason]{min-width:27rem;min-height:5rem;field-sizing:content;resize:vertical;line-height:1.55}.recruiting-table tr[data-update]{background:#fff4d9}.recruiting-table tr[data-update]:hover{background:#ffedc3}.recruiting-job-head{display:flex;align-items:flex-start;gap:.55rem}.recruiting-job-head h3{flex:1}.recruiting-edit{min-width:2.1rem;padding:.2rem .4rem}.recruiting-delete{display:grid;place-items:center;width:2.25rem;height:2.25rem;color:#a52a32}.recruiting-delete svg{width:1.15rem;height:1.15rem}.recruiting-delete:hover{background:#fce8e9;border-color:#dcacb0}.recruiting-delete-dialog{max-width:min(28rem,calc(100vw - 2rem));padding:1.3rem;border:1px solid var(--line);border-radius:12px}.recruiting-delete-dialog::backdrop{background:rgba(15,27,34,.55)}.recruiting-delete-dialog .actions{justify-content:flex-end;gap:.45rem}.recruiting-delete-dialog .recruiting-confirm-delete{background:#a52a32;color:#fff;border-color:#a52a32}.recruiting-unread{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .25rem;border-radius:999px;background:#066449;color:#fff;font-size:.75rem;font-weight:700}.recruiting-unread[hidden]{display:none}.recruiting-row-actions{display:inline-flex;gap:.3rem;white-space:nowrap}.recruiting-row-actions .btn{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0}.recruiting-row-actions svg{width:1rem;height:1rem}.recruiting-update{display:block;color:#765100;font-weight:650;font-size:.78rem;margin-bottom:.3rem}.recruiting-row-actions .recruiting-ack{width:auto;padding:0 .45rem;font-size:.75rem;white-space:nowrap}.recruiting-detail-head{display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem}.recruiting-column-handle{cursor:grab;align-self:center}.recruiting-column-row[data-drop]{outline:2px solid #087542;border-radius:.35rem}.recruiting-communication{color:#765100;font-weight:650;white-space:nowrap}.recruiting-column-row{display:grid;grid-template-columns:auto minmax(8rem,1fr) minmax(12rem,2fr) auto auto;gap:.55rem;align-items:end;border-bottom:1px solid var(--line);padding:.6rem 0}@media(max-width:720px){.recruiting-column-row{grid-template-columns:1fr}}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
+    '<style>.sales-body form{display:grid;gap:12px}.sales-body .field input,.sales-body textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}.sales-body .panel{margin-bottom:14px}.sales-body pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.sales-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sales-card{display:block;width:100%;text-align:left;margin:8px 0}.sales-cv-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recruiting-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}.recruiting-layout .panel{border-radius:14px}.recruiting-job{padding:1rem;margin-top:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--field,#f7f9f8)}.recruiting-job[data-saved]{border-color:#087542;background:#eef8f1}.recruiting-job progress{display:block;width:100%;height:.65rem;accent-color:#087542}.recruiting-job h3{margin:0 0 .4rem}.recruiting-job p{margin:.35rem 0}.recruiting-job .actions{margin-top:.8rem;flex-wrap:wrap}.recruiting-toolbar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:.75rem}.recruiting-fit-sort{display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap;border:0;background:transparent;color:inherit;font:inherit;padding:0;cursor:pointer}.recruiting-fit-sort span{font-size:.9rem}.sales-body .recruiting-add-form{display:flex;flex-wrap:wrap;align-items:end;gap:.5rem;margin:.5rem 0 1rem}.sales-body .recruiting-add-form[hidden]{display:none}.recruiting-import-actions{flex-wrap:wrap;gap:.5rem}.recruiting-criteria{display:flex;flex-wrap:wrap;gap:.4rem;padding:0;list-style:none}.recruiting-criteria li{padding:.25rem .55rem;border-radius:20px;background:#e5f3eb;color:#174e38;font-size:.85rem}.recruiting-table{border-collapse:collapse;min-width:1450px}.recruiting-table thead{background:var(--field,#f7f9f8)}.recruiting-table tbody tr:hover{background:var(--field,#f7f9f8)}@media(max-width:950px){.recruiting-layout{grid-template-columns:1fr}}.recruiting-table th,.recruiting-table td{padding:.44rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.recruiting-table input{width:100%;min-width:5rem;font:inherit;padding:.3rem}.recruiting-table textarea[data-candidate-field=reason]{min-width:27rem;min-height:5rem;field-sizing:content;resize:vertical;line-height:1.55}.recruiting-table tr[data-update]{background:#fff4d9}.recruiting-table tr[data-update]:hover{background:#ffedc3}.recruiting-job-head{display:flex;align-items:flex-start;gap:.55rem}.recruiting-job-head h3{flex:1}.recruiting-edit{min-width:2.1rem;padding:.2rem .4rem}.recruiting-delete{display:grid;place-items:center;width:2.25rem;height:2.25rem;color:#a52a32}.recruiting-delete svg{width:1.15rem;height:1.15rem}.recruiting-delete:hover{background:#fce8e9;border-color:#dcacb0}.recruiting-delete-dialog{max-width:min(28rem,calc(100vw - 2rem));padding:1.3rem;border:1px solid var(--line);border-radius:12px}.recruiting-delete-dialog::backdrop{background:rgba(15,27,34,.55)}.recruiting-delete-dialog .actions{justify-content:flex-end;gap:.45rem}.recruiting-delete-dialog .recruiting-confirm-delete{background:#a52a32;color:#fff;border-color:#a52a32}.recruiting-unread{display:inline-grid;place-items:center;min-width:1.6rem;height:1.6rem;padding:0 .25rem;border-radius:999px;background:#066449;color:#fff;font-size:.75rem;font-weight:700}.recruiting-unread[hidden]{display:none}.recruiting-row-actions{display:inline-flex;gap:.3rem;white-space:nowrap}.recruiting-row-actions .btn{display:grid;place-items:center;width:2.1rem;height:2.1rem;padding:0}.recruiting-row-actions svg{width:1rem;height:1rem}.recruiting-update{display:block;color:#765100;font-weight:650;font-size:.78rem;margin-bottom:.3rem}.recruiting-row-actions .recruiting-ack{width:auto;padding:0 .45rem;font-size:.75rem;white-space:nowrap}.recruiting-detail-head{display:flex;align-items:center;gap:.55rem;margin-bottom:.65rem}.recruiting-column-handle{cursor:grab;align-self:center}.recruiting-column-row[data-drop]{outline:2px solid #087542;border-radius:.35rem}.recruiting-communication{color:#765100;font-weight:650;white-space:nowrap}.recruiting-column-row{display:grid;grid-template-columns:auto minmax(8rem,1fr) minmax(12rem,2fr) auto auto;gap:.55rem;align-items:end;border-bottom:1px solid var(--line);padding:.6rem 0}@media(max-width:720px){.recruiting-column-row{grid-template-columns:1fr}}.sales-body iframe{width:100%;min-height:400px;border:1px solid var(--line)}@media(max-width:800px){.sales-board,.sales-cv-grid{grid-template-columns:1fr}}</style>';
   const body=main.querySelector('#sales-body'), error=main.querySelector('#sales-error');
   const active=()=>curRoute===route && body.isConnected;
   const guard=fn=>async e=>{
@@ -832,47 +832,65 @@ async function viewSales(page) {
         (detail.attachment ? '<a href="' + fileBase + '/advertisement" target="_blank" rel="noopener">' + esc(detail.attachment) + '</a>' : '') +
         '<button type="submit" class="btn primary">Ausschreibung speichern</button></form><h3>Erkannte fachliche Kriterien</h3>' +
         criteria + (detail.attachmentReadable === false ? '<p class="muted">Aus dem Anhang konnte kein Text gelesen werden. Füge bei einem Scan den Ausschreibungstext ein.</p>' : ''))) +
-      panel('Bewerbungen', '<div class="recruiting-toolbar">' +
-        (!demo ? '<details><summary>Bewerber hinzufügen</summary><form id="recruit-add-candidate">' +
-          '<label class="field">Name<input name="name" required maxlength="150"></label>' +
-          '<button class="btn primary" type="submit">Bewerber anlegen</button></form></details>' : '') +
-        '<label class="field">Sortieren nach <select id="recruit-sort"><option value="">Tabellenreihenfolge</option>' +
-        '<option value="asc">FIT aufsteigend</option><option value="desc">FIT absteigend</option></select></label></div>' +
+      panel('Bewerbungen',
         (demo ? '' : '<form id="recruit-local-import"><label class="field">Bewerbungen aus Importpaket (.json)' +
-        '<input type="file" name="package" accept=".json,application/json" required></label><div class="actions">' +
-        '<button type="submit" class="btn">Importieren</button></div><p role="status" id="recruit-import-status"></p></form>') +
+        '<input type="file" name="package" accept=".json,application/json" required></label><div class="actions recruiting-import-actions">' +
+        '<button type="submit" class="btn">Importieren</button><button type="button" class="btn" id="recruit-show-add" ' +
+        'aria-expanded="false" aria-controls="recruit-add-candidate">Bewerber hinzufügen</button></div>' +
+        '<p role="status" id="recruit-import-status"></p></form>' +
+        '<form id="recruit-add-candidate" class="recruiting-add-form" hidden>' +
+        '<label class="field">Name<input name="name" required maxlength="150"></label>' +
+        '<button class="btn primary" type="submit">Hinzufügen</button><button class="btn" type="button" data-cancel-add>Abbrechen</button></form>') +
         (rows ? '<div style="overflow:auto"><table class="recruiting-table"><thead><tr>' +
-        fields.map(({label}) => '<th scope="col">' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' +
+        fields.map(({id: field, label}) => field === 'fit'
+          ? '<th scope="col" aria-sort="none"><button class="recruiting-fit-sort" type="button">' +
+            esc(label) + '<span aria-hidden="true">↕</span></button></th>'
+          : '<th scope="col">' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' +
         rows + '</tbody></table></div>' : '<p>Der Job hat noch keine Bewerbungen übernommen.</p>'));
     body.querySelector('#recruit-back').onclick = guard(showRecruiting);
-    const sortControl = body.querySelector('#recruit-sort');
-    const originalRows = [...body.querySelectorAll('tr[data-candidate]')];
-    const byId = new Map(detail.candidates.map(item => [item.id, item]));
-    function sortRows() {
-      const direction = sortControl.value;
-      recruitingSort.set(id, direction);
-      const tableBody = originalRows[0]?.parentElement;
-      if (!tableBody) return;
-      const fit = row => {
-        const value = row.querySelector('[data-candidate-field="fit"]')?.value ?? byId.get(row.dataset.candidate)?.fit;
-        const number = Number(value);
-        return value != null && String(value).trim() && Number.isFinite(number) ? number : null;
-      };
-      const sorted = direction ? [...originalRows].sort((a, b) => {
-        const left = fit(a), right = fit(b);
-        if (left === null || right === null) return Number(left === null) - Number(right === null);
-        return direction === 'asc' ? left - right : right - left;
-      }) : originalRows;
-      tableBody.append(...sorted);
+    const sortControl = body.querySelector('.recruiting-fit-sort');
+    if (sortControl) {
+      const tableBody = sortControl.closest('table').tBodies[0];
+      function sortRows(direction) {
+        const fit = row => {
+          const value = row.querySelector('[data-candidate-field="fit"]').value.trim();
+          return value && Number.isFinite(Number(value)) ? Number(value) : null;
+        };
+        const sorted = [...tableBody.rows].sort((a, b) => {
+          const left = fit(a), right = fit(b);
+          if (left === null || right === null) return Number(left === null) - Number(right === null);
+          return direction === 'asc' ? left - right : right - left;
+        });
+        tableBody.append(...sorted);
+        sortControl.closest('th').setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+        sortControl.querySelector('span').textContent = direction === 'asc' ? '↑' : '↓';
+        sortControl.title = direction === 'asc' ? 'Absteigend sortieren' : 'Aufsteigend sortieren';
+        recruitingSort.set(id, direction);
+      }
+      sortControl.title = 'Aufsteigend sortieren';
+      sortControl.onclick = () => sortRows(recruitingSort.get(id) === 'asc' ? 'desc' : 'asc');
+      if (recruitingSort.has(id)) sortRows(recruitingSort.get(id));
     }
-    sortControl.value = recruitingSort.get(id) || '';
-    sortControl.onchange = sortRows;
-    if (sortControl.value) sortRows();
-    if (!demo) submit('recruit-add-candidate', async form => {
-      const item = await salesApi(route + '/candidates', { name: form.get('name') });
-      await recruitingDetail(id, title);
-      body.querySelector('tr[data-candidate="' + CSS.escape(item.id) + '"] input')?.focus();
-    });
+    if (!demo) {
+      const addButton = body.querySelector('#recruit-show-add');
+      const addForm = body.querySelector('#recruit-add-candidate');
+      function showAdd(open) {
+        addForm.hidden = !open;
+        addButton.setAttribute('aria-expanded', String(open));
+        if (open) addForm.elements.name.focus();
+        else addButton.focus();
+      }
+      addButton.disabled = !BOOT.salesEditor;
+      addButton.onclick = () => showAdd(addForm.hidden);
+      addForm.querySelector('[data-cancel-add]').onclick = () => showAdd(false);
+      submit('recruit-add-candidate', async form => {
+        const item = await salesApi(route + '/candidates', { name: form.get('name') });
+        await recruitingDetail(id, title);
+        const row = body.querySelector('tr[data-candidate="' + CSS.escape(item.id) + '"]');
+        const nextField = row?.querySelector('[data-candidate-field]:not([data-candidate-field="name"])');
+        (nextField || row?.querySelector('[data-candidate-field]'))?.focus();
+      });
+    }
     for (const control of body.querySelectorAll('[data-seen]')) {
       control.onclick = guard(async () => {
         const row = control.closest('[data-candidate]');
