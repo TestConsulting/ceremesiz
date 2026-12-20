@@ -443,7 +443,8 @@ async function viewSales(page) {
   });
 
   function recruitingJobStatus(job) {
-    const activity = job.status === 'Läuft' ? 'Freelancermap wird geprüft …' :
+    const activity = ['Wartet auf Windows-Helfer','Wartet auf Anmeldung','Import läuft'].includes(job.status) ? job.status :
+      job.status === 'Läuft' ? 'Freelancermap wird geprüft …' :
       job.status === 'Geplant' ? 'Wartet auf den Start …' : '';
     const label = { 'Läuft':'In Arbeit', 'Hinweise prüfen':'Abgeschlossen · Hinweise prüfen' }[job.status] || job.status;
     return '<p><strong>' + esc(label) + '</strong> · ' + job.count + ' Bewerbungen</p><p>Intervall ' + job.interval + ' Minuten' +
@@ -475,7 +476,7 @@ async function viewSales(page) {
         '<path d="M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7"/></svg></button>' + '</div><div data-recruit-status="' + esc(job.id) + '">' +
         recruitingJobStatus(job) + '</div>' +
         '<div class="actions"><button type="button" class="btn primary" data-open-recruit="' + esc(job.id) +
-        '">Bewerbungen und Ausschreibung</button>' + (job.demo ? '' : [['start','Starten'],['run','Jetzt ausführen'],['pause','Pausieren']].map(([action,label]) =>
+        '">Bewerbungen und Ausschreibung</button>' + (job.demo ? '' : [['start','Starten'],['guided','Im Browser ausführen'],['run','Serverlauf'],['pause','Pausieren']].map(([action,label]) =>
           '<button class="btn" type="button" data-job="' + esc(job.id) + '" data-job-action="' + action + '">' +
           label + '</button>').join('')) + '</div></article>').join('')) +
       panel('Job einrichten', '<form id="recruit-create">' +
@@ -561,7 +562,17 @@ async function viewSales(page) {
       control.onclick = guard(async () => {
         control.disabled = true;
         try {
-          await salesApi('/recruiting-jobs/' + control.dataset.job + '/' + control.dataset.jobAction, {});
+          const result = await salesApi('/recruiting-jobs/' + control.dataset.job + '/' + control.dataset.jobAction, {});
+          if (control.dataset.jobAction === 'guided' && /^ceremesiz-recruiting:\/\/run\/[a-f0-9]{64}$/.test(result.launchUrl)) {
+            const fallback = document.createElement('a');
+            fallback.href = result.launchUrl;
+            fallback.textContent = 'Windows-Helfer erneut öffnen';
+            fallback.className = 'btn';
+            control.parentElement.querySelector('[data-guided-open]')?.remove();
+            fallback.dataset.guidedOpen = '';
+            control.after(fallback);
+            fallback.click();
+          }
           await refreshJobStatus();
         } finally { control.disabled = false; }
       });

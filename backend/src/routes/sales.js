@@ -27,6 +27,8 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     return { configured, username:account?.username||'', version:account?.version||0 };
   }
   const write = [requireSameOriginJson(allowedOrigins), requireCsrf, express.json({ limit: '15mb' })];
+  const guided = require('../sales/guided-recruiting')(recruiting, parseRecruitingAd);
+  router.use('/guided-recruiting', guided.router);
   router.use(requireAuthApi,(req,res,next) => {
     res.set('Cache-Control','no-store');
     req.salesAccess=access(req.user.email);
@@ -56,6 +58,8 @@ module.exports = function salesRoutes({ db, allowedOrigins, access, recruitingDr
     res.set('X-Content-Type-Options', 'nosniff');
     res.type(pdf ? PDF : WORD).send(file.bytes);
   }
+  router.post('/recruiting-jobs/:id/guided', ...write, (req, res) =>
+    res.status(202).json(guided.start(req.user.id, req.params.id)));
   router.get('/recruiting-jobs/:id', (req, res) => res.json(recruiting.detail(req.user.id, req.params.id)));
   router.get('/recruiting-jobs/:id/advertisement', (req, res) => recruitingFile(res, recruiting.ad(req.user.id, req.params.id)));
   router.get('/recruiting-jobs/:id/candidates/:key/documents/:file', async (req, res) => {

@@ -145,3 +145,42 @@ test('Portalflag erst nach erfolgreicher CV-Prüfung und Speicherung, auch bei e
   await run();
   assert.deepEqual(marked, ['3']);
 });
+
+test('Windows-Helfer erhält die Markierungsfreigabe erst nach abgeschlossenem CV-Import', async t => {
+  const db = new Database(':memory:');
+  const jobs = createJobs({ db, vault: {} });
+  const doc = word('Lebenslauf mit Projektleitung und Ausbildung');
+  const guided = require('../src/sales/guided-recruiting')(jobs, ({ name, content }) => ({
+    attachment: typeof content === 'string' ? { name, bytes: Buffer.from(content, 'base64') } : undefined,
+  }));
+  const express = require('express');
+  const app = express();
+  app.use('/guided', guided.router);
+  app.use((err, req, res, next) => res.status(err.status || 500).json({ error: err.message }));
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await require('node:events').once(server, 'listening');
+  const { id } = jobs.create(1, {
+    name: 'Geführt', project: 'https://www.freelancermap.de/projekt/gefuehrt', interval: 60,
+  });
+  const { launchUrl } = guided.start(1, id);
+  const authorization = 'Bearer ' + new URL(launchUrl).pathname.slice(1);
+  function post(action, body, auth = authorization) {
+    return fetch('http://127.0.0.1:' + server.address().port + '/guided/' + action, {
+      method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+  }
+  assert.equal((await post('claim', {}, 'Bearer invalid')).status, 401);
+  assert.equal((await post('claim', {})).status, 200);
+  assert.equal((await post('claim', {})).status, 409);
+  assert.equal((await post('ready', {})).status, 200);
+  const entry = { id: '4711', name: 'Testperson', messages: [], files: [] };
+  assert.deepEqual(await (await post('candidate', entry)).json(), { mark: false });
+  entry.files = [{ name: 'CV.docx', content: doc.toString('base64') }];
+  assert.deepEqual(await (await post('candidate', { ...entry, missingAttachments: true })).json(), { mark: false });
+  assert.deepEqual(await (await post('candidate', entry)).json(), { mark: true });
+  const [cv] = jobs.detail(1, id).candidates[0].documents;
+  assert.deepEqual((await jobs.document(1, id, '4711', cv.key)).bytes, doc);
+  assert.equal((await post('finish', {})).status, 200);
+  assert.equal((await post('candidate', entry)).status, 401);
+});

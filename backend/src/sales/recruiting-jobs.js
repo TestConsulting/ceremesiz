@@ -254,7 +254,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     void tick();
   }
 
-  async function processCandidate(row, job, application, issues) {
+  async function processCandidate(row, job, application, issues, { reply = true, reuseReviewed = true, checkActive = () => {} } = {}) {
     const state = candidate.get(row.id, application.id);
     const item = state ? parse(state) : { id: application.id, files: {}, asked: [] };
     if (item.removed) return false;
@@ -270,10 +270,11 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     for (const file of application.files) {
       const checked = Object.entries(item.documents).some(([key, entry]) =>
         entry.name === file.name && !entry.manual && entry.reviewed && storedDocument.get(row.id, item.id, key));
-      if (checked && attachmentCounts.get(file.name) === 1) continue;
+      if (reuseReviewed && checked && attachmentCounts.get(file.name) === 1) continue;
       try {
         const bytes = await file.download();
         const text = await readCv(file.name, bytes);
+        checkActive();
         storeDocument(row.id, item, { name: file.name, bytes }, text, false);
         if (!text.trim()) {
           readyToMark = false;
@@ -284,6 +285,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
         issues.push('Bewerbung ' + item.id + ': Ein Anhang konnte nicht übernommen werden.');
       }
     }
+    checkActive();
     const cv = Object.values(item.files).join('\n');
     const { remote, onsite, available } = extractDetails(cv + '\n' + history);
     const extraFields = columnConfig.readExtraFields(cv + '\n' + history, getColumns(row.owner));
@@ -312,7 +314,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
         recordUpdate.run(row.id, item.id, !before || previous?.kind === 'new' ? 'new' : 'updated');
       }
     })();
-    if (unsent.length && !item.sendUncertain && !parse(get.get(row.id, row.owner)).archived) {
+    if (reply && unsent.length && !item.sendUncertain && !parse(get.get(row.id, row.owner)).archived) {
       const message = 'Guten Tag, vielen Dank für Ihre Bewerbung. Bitte teilen Sie uns noch Folgendes mit: ' +
         unsent.map(key => questions[key]).join('; ') + '. Vielen Dank! Ihr TestConsulting-Team';
       item.sendUncertain = true;
@@ -324,6 +326,35 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     }
     if (item.sendUncertain) issues.push('Bewerbung ' + item.id + ': Versandstatus im Portal prüfen.');
     return readyToMark;
+  }
+
+  function beginGuided(owner, id) {
+    const row = owned(owner, id);
+    if (row.started) throw error('Der Job läuft bereits.', 409);
+    const job = parse(row);
+    const started = Date.now();
+    save.run(encode({ ...job, status: 'Wartet auf Windows-Helfer', issues: [] }), null, started, id);
+    return { project: job.project, started };
+  }
+
+  function guidedRow(owner, id, started) {
+    const row = owned(owner, id);
+    if (row.started !== started) throw error('Der geführte Lauf ist abgelaufen.', 409);
+    return row;
+  }
+
+  function guidedStatus(owner, id, started, status, issues) {
+    const row = guidedRow(owner, id, started);
+    const job = parse(row);
+    const done = Array.isArray(issues);
+    save.run(encode({ ...job, status, ...(done ? { last: Date.now(), issues } : {}) }),
+      done && job.enabled ? Date.now() + job.interval * minute : null, done ? null : started, id);
+  }
+
+  function guidedCandidate(owner, id, started, application, issues) {
+    const checkActive = () => guidedRow(owner, id, started);
+    const row = checkActive();
+    return processCandidate(row, parse(row), application, issues, { reply: false, reuseReviewed: false, checkActive });
   }
 
   async function tick() {
@@ -369,7 +400,7 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
 
   const timer = setInterval(() => { void tick().catch(() => {}); }, 15000);
   timer.unref();
-  db.prepare("UPDATE sales_recruiting_jobs SET next=CASE WHEN json_extract(payload,'$.archived')=1 THEN NULL ELSE ? END,started=NULL WHERE started IS NOT NULL").run(Date.now());
+  db.prepare("UPDATE sales_recruiting_jobs SET payload=CASE WHEN json_extract(payload,'$.status') IN ('Wartet auf Windows-Helfer','Wartet auf Anmeldung','Import läuft') THEN json_set(payload,'$.status','Prüfung erforderlich','$.issues',json_array('Der geführte Lauf wurde durch einen Serverneustart unterbrochen.')) ELSE payload END,next=CASE WHEN json_extract(payload,'$.archived')=1 OR json_extract(payload,'$.enabled') IS NOT 1 THEN NULL ELSE ? END,started=NULL WHERE started IS NOT NULL").run(Date.now());
   function configure(owner, entries) {
     const saved = columnConfig.saveColumns(db, owner, entries);
     if (!saved) throw error('Ungültige Spaltenkonfiguration. Bewerber muss sichtbar bleiben.');
@@ -384,5 +415,5 @@ module.exports = function createJobs({ db, vault, drive, visit = visitApplicatio
     if (ids.some(id => !byId.has(id))) throw error('Unbekannte Spalte.');
     return configure(owner, ids.map(id => byId.get(id)));
   }
-  return { list, create, schedule, detail, updateAd, ad, editCandidate, document, uploadDocument, importCandidates, editJob, markSeen, archive, getColumns, configure, reorder };
+  return { list, create, schedule, detail, updateAd, ad, editCandidate, document, uploadDocument, importCandidates, editJob, markSeen, archive, getColumns, configure, reorder, beginGuided, guidedStatus, guidedCandidate };
 };
