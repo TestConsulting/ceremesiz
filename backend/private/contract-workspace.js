@@ -243,13 +243,14 @@ function viewContractWorkspace(settings = false) {
     onedrive: '<path fill="#0862ac" stroke="none" d="M3 16a5 5 0 0 1 5-5 6.5 6.5 0 0 1 12 2 3.5 3.5 0 0 1-.5 7H7a4 4 0 0 1-4-4Z"/><path fill="#35a8ee" stroke="none" d="M3 16a5 5 0 0 1 5-5l11.5 9H7a4 4 0 0 1-4-4Z"/>',
     move: '<circle cx="9" cy="5" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="19" r="1"/>',
   };
-  function docAction(action, label, doc, pressed, uploaded = false) {
+  const driveCheck = '<circle cx="18" cy="17" r="5.5" fill="#087648" stroke="white"/><path d="m15.7 17 1.5 1.5 3-3" stroke="white"/>';
+  function docAction(action, label, doc, pressed) {
     return '<button type="button" class="contract-doc-action' + (action === 'done' ? ' contract-done' : '') +
       '" title="' + label + '" aria-label="' + label + '" data-action="' + action + '" data-value="' + esc(doc.id) + '"' +
       (pressed === undefined ? '' : ' aria-pressed="' + pressed + '"') +
       (action === 'move' ? ' draggable="true" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"' : '') +
       '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      icons[action] + (uploaded ? '<circle cx="18" cy="17" r="5.5" fill="#087648" stroke="white"/><path d="m15.7 17 1.5 1.5 3-3" stroke="white"/>' : '') + '</svg></button>';
+      icons[action] + '</svg></button>';
   }
   function documentStatus(doc) {
     return '<label class="contract-status" data-state="' + esc(doc.status) + '"><select aria-label="Dokumentstatus" data-status="' +
@@ -268,7 +269,8 @@ function viewContractWorkspace(settings = false) {
   function pairedFileRow(doc, format) {
     const isWord = format === 'DOCX';
     return '<div class="contract-file-row"><span class="contract-file-label" data-format="' + format + '">' + format +
-      '</span><span class="contract-file-name" title="' + esc(doc.filename) + '">' + esc(doc.filename) + '</span><div class="contract-file-actions">' +
+      '</span><div class="contract-file-title"><span class="contract-file-name" title="' + esc(doc.filename) + '">' +
+      esc(doc.filename) + '</span>' + driveIndicator(doc) + '</div><div class="contract-file-actions">' +
       docAction('open', format + ' ansehen', doc) +
       docAction('rename', format + ' umbenennen', doc) +
       (isWord && !doc.uploaded ? docAction('edit', 'Word-Fassung bearbeiten', doc) : '') +
@@ -285,10 +287,11 @@ function viewContractWorkspace(settings = false) {
     if (!doc.driveUploadedAt) return 'Offen';
     return doc.driveCurrent && doc.driveFilename === doc.filename ? 'Hochgeladen' : 'Änderung offen';
   }
-  function driveSummary(files) {
-    return '<div class="contract-drive-summary">' + files.map(file =>
-      '<span data-state="' + (driveStatus(file) === 'Hochgeladen' ? 'saved' : 'open') + '">' +
-      (/\.pdf$/i.test(file.filename) ? 'PDF' : 'DOCX') + ' · ' + driveStatus(file) + '</span>').join('') + '</div>';
+  function driveIndicator(doc) {
+    if (driveStatus(doc) !== 'Hochgeladen') return '';
+    return '<span class="contract-drive-indicator" role="img" aria-label="In OneDrive hochgeladen" title="In OneDrive hochgeladen">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      icons.onedrive + driveCheck + '</svg></span>';
   }
   function docCard(doc, movable = false) {
     const format = /\.pdf$/i.test(doc.filename) ? 'PDF' : 'DOCX';
@@ -298,8 +301,6 @@ function viewContractWorkspace(settings = false) {
       format === 'DOCX' ? '<div class="contract-actions">' + button('upload-signature', 'Signiertes PDF hinzufügen', doc.id) +
       '<input hidden type="file" accept=".pdf" data-document-file="' + esc(doc.type) + '" data-signed-for="' + esc(doc.id) + '"></div>' :
       doc.uploaded ? '<div class="contract-actions">' + button('link-signature', 'Mit Vertrag verknüpfen', doc.id) + '</div>' : '';
-    const driveFiles = signedPdf ? [doc, signedPdf] : [doc];
-    const driveComplete = driveFiles.every(file => driveStatus(file) === 'Hochgeladen');
     const date = esc(new Date(doc.created).toLocaleDateString('de-DE'));
     return '<article class="contract-doc' + (signedPdf ? ' contract-doc-paired' : '') + '" data-document-id="' + esc(doc.id) +
       '"><div class="contract-doc-top">' + (signedPdf ? '<small>' + date + '</small>' :
@@ -307,12 +308,11 @@ function viewContractWorkspace(settings = false) {
         '"><span aria-hidden="true">' + format + '</span></span>') +
       (movable ? docAction('move', 'Dokument verschieben (ziehen oder Pfeiltasten)', doc) : '') +
       (signedPdf ? signatureBadge : documentStatus(doc)) + '</div>' +
-      '<div class="contract-doc-info">' + (signedPdf ? '' : '<strong>' + esc(doc.filename) + '</strong><small>' +
+      '<div class="contract-doc-info">' + (signedPdf ? '' : '<div class="contract-file-title"><strong>' + esc(doc.filename) + '</strong>' + driveIndicator(doc) + '</div><small>' +
       (doc.uploaded ? 'Hochgeladen · ' : '') + date + '</small>') +
       '<span class="contract-period" data-empty="' + !(period?.start || period?.end) + '">' + esc(periodLabel(period)) + '</span></div>' +
       fileActions + '<div class="contract-drive"><span>OneDrive</span>' +
-      driveSummary(driveFiles) + docAction('onedrive', driveComplete ? 'OneDrive · Alle Dateien hochgeladen' : 'In OneDrive ablegen',
-        doc, undefined, driveComplete) + '</div>' +
+      docAction('onedrive', 'In OneDrive ablegen', doc) + '</div>' +
       (signedPdf ? '<div class="contract-doc-toolbar">' + button('unlink-signature', 'PDF-Zuordnung lösen', doc.id) +
         docAction('done', 'Arbeiten abgeschlossen', doc, Boolean(doc.done)) + '</div>' : documentActions(doc)) + '</article>';
   }
@@ -332,7 +332,7 @@ function viewContractWorkspace(settings = false) {
       sorted.map(doc => '<tr><td class="contract-service-number">' + (doc.serviceNumber ? esc(doc.serviceNumber) : '–') +
         '</td><td>' + button('person', recordsById.get(doc.recordId).name, doc.recordId) +
         '</td><td class="contract-service-filename">' + (doc.signedPdf ? pairedFiles(doc, doc.signedPdf) :
-          '<strong>' + esc(doc.filename) + '</strong><small>' + (doc.uploaded ? 'Hochgeladen · ' : '') +
+          '<div class="contract-file-title"><strong>' + esc(doc.filename) + '</strong>' + driveIndicator(doc) + '</div><small>' + (doc.uploaded ? 'Hochgeladen · ' : '') +
           esc(new Date(doc.created).toLocaleDateString('de-DE')) + '</small>') +
         '</td><td><span class="contract-period" data-empty="' + !(doc.period?.start || doc.period?.end) + '">' +
         esc(periodLabel(doc.period)) + '</span></td><td>' + (doc.signedPdf ? signatureBadge : documentStatus(doc)) + '</td><td>' +
