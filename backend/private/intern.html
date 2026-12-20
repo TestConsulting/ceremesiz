@@ -70,7 +70,15 @@
 .contract-workspace .contract-drive-dialog form{display:grid;gap:.7rem}
 .contract-workspace .contract-drive-dialog fieldset{min-width:0;border:1px solid #dfe9e3;border-radius:.45rem}
 .contract-workspace .contract-drive-dialog label,.contract-workspace .contract-drive-dialog small{display:block;overflow-wrap:anywhere}
-.contract-workspace .contract-drive-dialog input[name=folder],.contract-workspace .contract-drive-dialog select{display:block;width:100%;margin-top:.25rem}
+.contract-workspace .contract-drive-path{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;font-size:.81rem}
+.contract-workspace .contract-drive-path button,.contract-workspace .contract-drive-folders button{font:inherit;color:inherit;background:transparent;border:0;cursor:pointer;text-align:left;border-radius:.35rem}
+.contract-workspace .contract-drive-path button{padding:.25rem;color:#075b94}
+.contract-workspace .contract-drive-path [aria-current]{font-weight:700}
+.contract-workspace .contract-drive-folders{min-height:4rem;max-height:14rem;overflow:auto;border:1px solid #dfe9e3;border-radius:.55rem;padding:.3rem}
+.contract-workspace .contract-drive-folders button{display:flex;align-items:center;gap:.6rem;width:100%;padding:.55rem .65rem}
+.contract-workspace .contract-drive-folders svg{width:1.15rem;flex:none;color:#0862ac}
+.contract-workspace .contract-drive-folders button:hover,.contract-workspace .contract-drive-path button:hover{background:#edf5fb}
+.contract-workspace .contract-drive-folders p{margin:.5rem;color:#53645c}
 .contract-workspace .contract-file-row{display:grid;grid-template-columns:2.55rem minmax(0,1fr) auto;align-items:center;gap:.35rem;width:100%;padding:.22rem .32rem;background:#f7faf8;border:1px solid #dfe9e3;border-radius:.45rem;font-size:.8rem;box-sizing:border-box}
 .contract-workspace .contract-file-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .contract-workspace .contract-file-actions{display:flex;align-items:center;justify-content:flex-end;gap:.1rem}
