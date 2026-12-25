@@ -998,29 +998,22 @@ async function viewSales(page) {
       await showRecruiting();
     });
     function protectEdits(event) {
+      if (!autosave.isConnected) {
+        window.removeEventListener('beforeunload', protectEdits);
+        return;
+      }
       event.preventDefault();
       event.returnValue = '';
     }
     function refreshAutosave() {
       if (!autosave?.isConnected) return;
       const last = recruitingSavedAt.get(id);
-      const seconds = last === undefined ? 0 : Math.floor((Date.now() - last) / 1000);
-      const age = seconds < 60 ? seconds + ' Sek.' : Math.floor(seconds / 60) + ' Min.';
       const label = failures.size ? 'Änderungen konnten nicht vollständig gespeichert werden.' :
         pending.size ? 'Änderungen werden automatisch gespeichert …' :
-        last !== undefined ? 'Zuletzt automatisch gespeichert vor ' + age : 'Automatisches Speichern aktiv';
+        last !== undefined ? 'Zuletzt automatisch gespeichert um ' + new Date(last).toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin' }) : 'Automatisches Speichern aktiv';
       if (autosave.textContent !== label) autosave.textContent = label;
     }
-    if (autosave) {
-      refreshAutosave();
-      const clock = setInterval(() => {
-        if (autosave.isConnected) refreshAutosave();
-        else {
-          clearInterval(clock);
-          window.removeEventListener('beforeunload', protectEdits);
-        }
-      }, 1000);
-    }
+    refreshAutosave();
     for (const row of body.querySelectorAll('[data-candidate]')) {
       if (!BOOT.salesEditor) continue;
       const endpoint = route + '/candidates/' + encodeURIComponent(row.dataset.candidate);
