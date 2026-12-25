@@ -17,7 +17,11 @@ function validate(b){
     !set(b.people,100,p=>text(p.n,180)&&color(p.c)&&picture(p.img))||
     !set(b.cos,100,c=>text(c.n,180)&&color(c.c)&&picture(c.img)))return false;
   const cols=new Set(b.cols.map(c=>c.id)), people=new Set(b.people.map(p=>p.id)), companies=new Set(b.cos.map(c=>c.id));
-  if(b.spotlight!=null&&(!cols.has(b.spotlight.column)||typeof b.spotlight.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.spotlight.date)))return false;
+  if(b.spotlight!=null){
+    const selected=b.spotlight.columns??[b.spotlight.column];
+    if(!Array.isArray(selected)||!selected.length||selected.length>cols.size||new Set(selected).size!==selected.length||
+      !selected.every(id=>cols.has(id))||typeof b.spotlight.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(b.spotlight.date))return false;
+  }
   return set(b.cards,2500,k=>cols.has(k.col)&&text(k.t,500)&&k.t.trim()&&text(k.d,20000)&&
     (k.co===''||companies.has(k.co))&&Array.isArray(k.who)&&k.who.every(w=>people.has(w))&&k.who.length<=people.size&&
     typeof k.due==='string'&&(!k.due||/^\d{4}-\d{2}-\d{2}$/.test(k.due))&&['kritisch','hoch','mittel','niedrig'].includes(k.prio)&&

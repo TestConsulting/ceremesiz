@@ -775,7 +775,7 @@ async function viewSales(page) {
     dialog.showModal();
   }
 
-  const recruitingSort = new Map();
+  const recruitingSort = new Map(), recruitingSavedAt = new Map();
   async function recruitingDetail(id, title) {
     const route = '/recruiting-jobs/' + encodeURIComponent(id);
     const fileBase = '/api/sales' + route;
@@ -804,8 +804,6 @@ async function viewSales(page) {
       const acknowledge = (!demo || item.update) ? '<button type="button" class="btn recruiting-ack" data-seen' +
         (!demo && !BOOT.salesEditor ? ' disabled' : '') + '>' + seenLabel(item.update) + '</button>' : '';
       const actions = '<div class="recruiting-row-actions">' + acknowledge +
-        (!demo || showRowActions ? '<button class="btn" type="button" title="Speichern" aria-label="Speichern" data-save-row' +
-        (demo || !BOOT.salesEditor ? ' disabled' : '') + '>' + icon('M4 3h13l4 4v14H3V3h1zm3 0v7h10V3M7 21v-7h10v7') + '</button>' : '') +
         (showRowActions ? '<button class="btn" type="button" title="Bewerbung entfernen" aria-label="Bewerbung entfernen" data-remove-row' +
         (demo || !BOOT.salesEditor ? ' disabled' : '') + '>' + icon('M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7') + '</button>' : '') +
         '</div><small class="recruiting-save-status" role="status"></small>';
@@ -853,6 +851,7 @@ async function viewSales(page) {
         '<button type="submit" class="btn">Importieren</button><button type="button" class="btn" id="recruit-show-add" ' +
         'aria-expanded="false" aria-controls="recruit-add-candidate">Bewerber hinzufügen</button></div>' +
         '<p role="status" id="recruit-import-status"></p></form>' +
+        (BOOT.salesEditor ? '<p class="muted" data-autosave aria-live="polite"></p>' : '') +
         '<form id="recruit-add-candidate" class="recruiting-add-form" hidden>' +
         '<label class="field">Name<input name="name" required maxlength="150"></label>' +
         '<button class="btn primary" type="submit">Hinzufügen</button><button class="btn" type="button" data-cancel-add>Abbrechen</button></form>') +
@@ -992,21 +991,60 @@ async function viewSales(page) {
       await salesApi(route + '/advertisement', await recruitmentAdPayload(form));
       await recruitingDetail(id, title);
     });
+    const autosave = body.querySelector('[data-autosave]');
+    const pending = new Set(), failures = new Set();
+    if (autosave) body.querySelector('#recruit-back').onclick = guard(async () => {
+      if (pending.size) throw Error(failures.size ? 'Bitte korrigiere die noch offenen Eingaben.' : 'Die Änderungen werden noch gespeichert.');
+      await showRecruiting();
+    });
+    function protectEdits(event) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    function refreshAutosave() {
+      if (!autosave?.isConnected) return;
+      const last = recruitingSavedAt.get(id);
+      const seconds = last === undefined ? 0 : Math.floor((Date.now() - last) / 1000);
+      const age = seconds < 60 ? seconds + ' Sek.' : Math.floor(seconds / 60) + ' Min.';
+      const label = failures.size ? 'Änderungen konnten nicht vollständig gespeichert werden.' :
+        pending.size ? 'Änderungen werden automatisch gespeichert …' :
+        last !== undefined ? 'Zuletzt automatisch gespeichert vor ' + age : 'Automatisches Speichern aktiv';
+      if (autosave.textContent !== label) autosave.textContent = label;
+    }
+    if (autosave) {
+      refreshAutosave();
+      const clock = setInterval(() => {
+        if (autosave.isConnected) refreshAutosave();
+        else {
+          clearInterval(clock);
+          window.removeEventListener('beforeunload', protectEdits);
+        }
+      }, 1000);
+    }
     for (const row of body.querySelectorAll('[data-candidate]')) {
+      if (!BOOT.salesEditor) continue;
       const endpoint = route + '/candidates/' + encodeURIComponent(row.dataset.candidate);
-      const save = row.querySelector('[data-save-row]');
-      if (!save || !BOOT.salesEditor) continue;
       const status = row.querySelector('.recruiting-save-status');
       const original = detail.candidates.find(item => item.id === row.dataset.candidate);
       const inputs = [...row.querySelectorAll('[data-candidate-field]')];
       const savedValue = input => String(original[input.dataset.candidateField] ?? '');
-      save.onclick = guard(async () => {
-        const values = Object.fromEntries(inputs.filter(input => input.value !== savedValue(input))
-          .map(input => [input.dataset.candidateField, input.value]));
-        status.removeAttribute('data-error');
-        if (!Object.keys(values).length) { status.textContent = 'Keine Änderungen'; return; }
-        save.disabled = true;
-        status.textContent = 'Speichert …';
+      const changes = () => Object.fromEntries(inputs.filter(input => input.value !== savedValue(input))
+        .map(input => [input.dataset.candidateField, input.value]));
+      let timer, saving = false, editedDuringSave = false;
+      const remove = row.querySelector('[data-remove-row]');
+      function settle() {
+        pending.delete(row);
+        if (!pending.size) window.removeEventListener('beforeunload', protectEdits);
+        refreshAutosave();
+      }
+      async function persist() {
+        clearTimeout(timer);
+        if (saving) return;
+        const values = changes();
+        if (!Object.keys(values).length) { settle(); return; }
+        saving = true;
+        editedDuringSave = false;
+        if (remove) remove.disabled = true;
         try {
           const result = await salesApi(endpoint, { values });
           Object.assign(original, result.values);
@@ -1017,22 +1055,45 @@ async function viewSales(page) {
           const margin = row.querySelector('[data-recruit-margin]');
           if (margin) margin.textContent = typeof original.sale === 'number' && typeof original.remote === 'number'
             ? new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(original.sale - original.remote) : '–';
-          status.textContent = 'Gespeichert';
+          recruitingSavedAt.set(id, Date.now());
         } catch (error) {
+          failures.add(row);
           status.setAttribute('data-error', '');
           status.textContent = error.message;
-        } finally { save.disabled = false; }
-      });
-      row.onkeydown = event => {
-        if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) ||
-            !event.target.matches('[data-candidate-field]')) return;
-        event.preventDefault();
-        save.click();
+        } finally {
+          saving = false;
+          if (remove) remove.disabled = false;
+          if (editedDuringSave) schedule();
+          else if (!failures.has(row)) settle();
+          refreshAutosave();
+        }
+      }
+      function schedule() {
+        failures.delete(row);
+        status.removeAttribute('data-error');
+        status.textContent = '';
+        pending.add(row);
+        window.addEventListener('beforeunload', protectEdits);
+        refreshAutosave();
+        if (saving) { editedDuringSave = true; return; }
+        clearTimeout(timer);
+        timer = setTimeout(persist, 650);
+      }
+      row.oninput = event => {
+        if (event.target.matches('[data-candidate-field]') && !event.isComposing) schedule();
       };
-      const remove = row.querySelector('[data-remove-row]');
+      row.oncompositionend = event => {
+        if (event.target.matches('[data-candidate-field]')) schedule();
+      };
+      row.onfocusout = event => {
+        if (event.target.matches('[data-candidate-field]') && pending.has(row) && !failures.has(row)) void persist();
+      };
       if (remove) remove.onclick = guard(async () => {
         if (!window.confirm('Bewerbung aus dieser Übersicht entfernen?')) return;
+        clearTimeout(timer);
         await salesApi(endpoint, { remove: true });
+        failures.delete(row);
+        settle();
         await recruitingDetail(id,title);
       });
     }
