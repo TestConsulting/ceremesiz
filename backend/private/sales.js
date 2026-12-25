@@ -991,6 +991,7 @@ async function viewSales(page) {
       await salesApi(route + '/advertisement', await recruitmentAdPayload(form));
       await recruitingDetail(id, title);
     });
+    const autosaveStorageKey = 'recruiting-autosaved-at:' + id;
     const autosave = body.querySelector('[data-autosave]');
     const pending = new Set(), failures = new Set();
     if (autosave) body.querySelector('#recruit-back').onclick = guard(async () => {
@@ -1007,7 +1008,10 @@ async function viewSales(page) {
     }
     function refreshAutosave() {
       if (!autosave?.isConnected) return;
-      const last = recruitingSavedAt.get(id);
+      let last = recruitingSavedAt.get(id);
+      if (last === undefined) {
+        try { last = Number(localStorage.getItem(autosaveStorageKey)) || undefined; } catch {}
+      }
       const label = failures.size ? 'Änderungen konnten nicht vollständig gespeichert werden.' :
         pending.size ? 'Änderungen werden automatisch gespeichert …' :
         last !== undefined ? 'Zuletzt automatisch gespeichert um ' + new Date(last).toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin' }) : 'Automatisches Speichern aktiv';
@@ -1048,7 +1052,9 @@ async function viewSales(page) {
           const margin = row.querySelector('[data-recruit-margin]');
           if (margin) margin.textContent = typeof original.sale === 'number' && typeof original.remote === 'number'
             ? new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(original.sale - original.remote) : '–';
-          recruitingSavedAt.set(id, Date.now());
+          const savedAt = Date.now();
+          recruitingSavedAt.set(id, savedAt);
+          try { localStorage.setItem(autosaveStorageKey, String(savedAt)); } catch {}
         } catch (error) {
           failures.add(row);
           status.setAttribute('data-error', '');
