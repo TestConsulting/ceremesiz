@@ -2,35 +2,52 @@ function viewNebenkosten() {
   const categories = ['Mietverhältnisse, Flächen und Umlageschlüssel', 'Vorauszahlungen', 'Heizung und Warmwasser',
     'Wasser und Abwasser', 'Grundsteuer', 'Gebäudeversicherung', 'Müll und Straßenreinigung',
     'Allgemeinstrom', 'Hauswart, Reinigung und Gartenpflege', 'Weitere Betriebskosten'];
+  const objects = [
+    { id: 'reichsweg', drive: 'reichsweg', name: 'Reichsweg 5', location: 'Aachen' },
+    { id: 'prattelsack', drive: 'stolberg', name: 'Prattelsackstraße', location: 'Stolberg' },
+    { id: 'schwarzer-weg-2', drive: 'stolberg', name: 'Schwarzer Weg 2', location: 'Stolberg' },
+    { id: 'schwarzer-weg-4', drive: 'stolberg', name: 'Schwarzer Weg 4', location: 'Stolberg' },
+  ];
   const main = document.querySelector('#main');
-  main.innerHTML = head('immo', 'Nebenkostenabrechnung', 'Nebenkostenabrechnung', '') +
-    '<section class="panel" id="nk-workspace">' +
-    '<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:end">' +
-    '<label>Objekt<br><select id="nk-property"><option value="reichsweg">Reichsweg 5</option><option value="stolberg">Stolberg · Schwarzer Weg 2, 4</option></select></label>' +
-    '<label>Abrechnungsbeginn<br><input type="date" id="nk-from" value="2026-01-01"></label>' +
-    '<label>Abrechnungsende<br><input type="date" id="nk-to" value="2026-12-31"></label></div>' +
-    '<p class="muted" id="nk-progress"></p><div id="nk-checklist"></div></section>' +
-    '<section class="panel"><div class="panel-h"><h2>OneDrive-Belege</h2>' +
-    '<button class="btn" id="nk-refresh">Aktualisieren</button></div>' +
-    '<form id="nk-upload" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">' +
-    '<label>Beleg hochladen (PDF, PNG oder JPEG)<br><input type="file" accept=".pdf,.png,.jpg,.jpeg" required></label>' +
-    '<button class="btn primary">In OneDrive ablegen</button></form>' +
-    '<p id="nk-status" role="status" aria-live="polite"></p><div id="nk-files"></div></section>' +
-    '<section class="panel"><h2>Übergabe an immocloud</h2>' +
+  main.innerHTML = head('immo', '2026', 'Nebenkostenabrechnung', '') +
+    '<div class="nk-objects">' + objects.map((object, index) =>
+      '<details class="nk-object"><summary><span class="nk-object-name">' + esc(object.name) +
+      '<small>' + esc(object.location) + '</small></span><span class="nk-summary-progress"></span></summary>' +
+      '<div class="nk-content" data-object="' + index + '"></div></details>').join('') + '</div>';
+  for (const [index, section] of [...main.querySelectorAll('.nk-object')].entries()) {
+    const content = section.querySelector('.nk-content');
+    section.addEventListener('toggle', () => {
+      if (section.open && !content.childElementCount) mountNebenkosten(content, objects[index], categories);
+    });
+  }
+}
+
+function mountNebenkosten(main, object, categories) {
+  main.innerHTML = '<div class="nk-toolbar">' +
+    '<label>Abrechnungsbeginn<br><input type="date" data-nk="from" value="2026-01-01"></label>' +
+    '<label>Abrechnungsende<br><input type="date" data-nk="to" value="2026-12-31"></label>' +
+    '<button class="btn primary" type="button" data-nk="upload">＋ Beleg hochladen</button>' +
+    '<input type="file" data-nk="file" accept=".pdf,.png,.jpg,.jpeg" hidden></div>' +
+    '<p class="nk-message" data-nk="status" role="status" aria-live="polite"></p><div data-nk="checklist"></div>' +
+    '<details class="nk-evidence"><summary>OneDrive-Belege</summary>' +
+    (object.drive === 'stolberg' ? '<p class="muted">Gemeinsamer OneDrive-Ordner für Stolberg. Belege nur dem passenden Haus zuordnen.</p>' : '') +
+    '<button class="btn sm" data-nk="refresh">Aktualisieren</button>' +
+    '<div data-nk="files"></div></details>' +
+    '<details class="nk-evidence"><summary>Übergabe an immocloud</summary>' +
     '<p>Übernimm die geprüften Positionen in „Nebenkosten → Kosten erfassen“. Beträge bei Teilzeiträumen und die Umlage je Einheit prüfst du dort vor Abschluss.</p>' +
-    '<button class="btn" id="nk-copy" disabled>Übernahmeliste kopieren</button> ' +
-    '<a class="btn" href="https://app.immocloud.de/" target="_blank" rel="noopener noreferrer">immocloud öffnen ↗</a></section>';
+    '<button class="btn" data-nk="copy" disabled>Übernahmeliste kopieren</button> ' +
+    '<a class="btn" href="https://app.immocloud.de/" target="_blank" rel="noopener noreferrer">immocloud öffnen ↗</a></details>';
   const query = selector => main.querySelector(selector);
-  const object = query('#nk-property'), from = query('#nk-from'), to = query('#nk-to');
-  const filesPanel = query('#nk-files'), status = query('#nk-status');
+  const from = query('[data-nk="from"]'), to = query('[data-nk="to"]');
+  const filesPanel = query('[data-nk="files"]'), status = query('[data-nk="status"]');
   const range = (start, end) => [start, end].map(date => date.split('-').reverse().join('.')).join(' – ');
-  let files = [], review = {}, exclusions = {};
+  let files = [], review = {}, exclusions = {}, notes = {}, overrides = {};
   let generation = 0;
-  const storageKey = () => 'nebenkosten:2026:' + object.value;
-  const endpoint = () => '/api/fibu/nebenkosten/' + object.value;
+  const storageKey = () => 'nebenkosten:2026:' + object.id;
+  const endpoint = () => '/api/fibu/nebenkosten/' + object.drive;
   function save() {
     try {
-      localStorage.setItem(storageKey(), JSON.stringify({ review, exclusions, from: from.value, to: to.value }));
+      localStorage.setItem(storageKey(), JSON.stringify({ review, exclusions, notes, overrides, from: from.value, to: to.value }));
     } catch {
       status.textContent = 'Der Prüfstand konnte in diesem Browser nicht gespeichert werden.';
     }
@@ -92,18 +109,26 @@ function viewNebenkosten() {
   function render() {
     const verified = files.map(approved).filter(Boolean);
     let completed = 0;
-    query('#nk-checklist').innerHTML = '<div class="tbl-wrap"><table><thead><tr><th>Nachweis / Kostenart</th><th>Status</th><th>Für dieses Objekt</th></tr></thead><tbody>' +
+    query('[data-nk="checklist"]').innerHTML = '<div class="tbl-wrap"><table><thead><tr><th>Kostenposition / Nachweis</th><th>Status</th><th>Anmerkung</th></tr></thead><tbody>' +
       categories.map((label, index) => {
         const entries = verified.filter(entry => entry.category === label);
         const count = entries.length, missing = gaps(entries);
-        if ((count && !missing.length) || exclusions[label]) completed++;
-        return '<tr><td>' + esc(label) + '</td><td>' +
-          (count ? (missing.length ? esc('Fehlt: ' + missing.join(', ')) : '<strong>OK · ' + count + ' geprüft</strong>') : exclusions[label] ? 'Nicht zutreffend' : 'Nachweis offen') +
-          '</td><td><label><input type="checkbox" data-exclude="' + index + '"' +
-          (exclusions[label] ? ' checked' : '') + (count ? ' disabled' : '') + '> Nicht zutreffend</label></td></tr>';
+        const calculated = exclusions[label] || (count && !missing.length) ? 'OK' : count ? 'NOK' : 'OPEN';
+        const state = overrides[label] || calculated;
+        if (state === 'OK') completed++;
+        const detail = exclusions[label] ? 'Nicht zutreffend' : count ?
+          (missing.length ? 'Fehlt: ' + missing.join(', ') : count + ' Beleg(e) geprüft') : 'Nachweis offen';
+        return '<tr class="nk-' + state.toLowerCase() + '"><th scope="row">' + esc(label) +
+          '</th><td><select class="nk-state" data-state="' + index + '" aria-label="Status für ' + esc(label) + '">' +
+          '<option value="">' + calculated + ' · automatisch</option>' +
+          ['OK', 'NOK', 'OPEN'].map(value => '<option' + (overrides[label] === value ? ' selected' : '') + '>' + value + '</option>').join('') +
+          '</select></td><td><input class="nk-note" data-note="' + index + '" aria-label="Anmerkung für ' + esc(label) +
+          '" placeholder="Anmerkung ergänzen" value="' + esc(notes[label] || '') + '">' +
+          '<div class="nk-diagnostic">' + esc(detail) + ' · <label><input type="checkbox" data-exclude="' + index + '"' +
+          (exclusions[label] ? ' checked' : '') + (count ? ' disabled' : '') + '> Nicht zutreffend</label></div></td></tr>';
       }).join('') + '</tbody></table></div>';
-    query('#nk-progress').textContent = completed + ' von ' + categories.length + ' Checklistenpunkten geklärt';
-    query('#nk-copy').disabled = !verified.length;
+    main.parentElement.querySelector('.nk-summary-progress').textContent = completed + ' / ' + categories.length + ' OK';
+    query('[data-nk="copy"]').disabled = !verified.length;
     filesPanel.innerHTML = files.length ? '<div class="tbl-wrap"><table><thead><tr><th>Beleg</th><th>Prüfergebnis</th><th>Zuordnung und Freigabe</th></tr></thead><tbody>' +
       files.map((file, index) => {
         const entry = inspected(file), found = entry?.period;
@@ -127,19 +152,23 @@ function viewNebenkosten() {
     try { saved = JSON.parse(localStorage.getItem(storageKey()) || '{}'); } catch {}
     review = saved.review || {};
     exclusions = saved.exclusions || {};
+    notes = saved.notes || {};
+    overrides = saved.overrides || {};
     from.value = saved.from || '2026-01-01';
     to.value = saved.to || '2026-12-31';
     void loadFiles();
   }
-  object.onchange = restore;
   from.onchange = to.onchange = () => { save(); render(); };
-  query('#nk-refresh').onclick = loadFiles;
-  query('#nk-checklist').onchange = event => {
-    const label = categories[event.target.dataset.exclude];
+  query('[data-nk="refresh"]').onclick = loadFiles;
+  query('[data-nk="checklist"]').onchange = event => {
+    const { exclude, note, state } = event.target.dataset;
+    const label = categories[exclude ?? note ?? state];
     if (!label) return;
-    exclusions[label] = event.target.checked;
+    if (note !== undefined) notes[label] = event.target.value;
+    if (state !== undefined) overrides[label] = event.target.value;
+    if (exclude !== undefined) exclusions[label] = event.target.checked;
     save();
-    render();
+    if (note === undefined) render();
   };
   filesPanel.onchange = event => {
     const { category, approve, dateFrom, dateTo } = event.target.dataset;
@@ -176,28 +205,29 @@ function viewNebenkosten() {
       button.disabled = false;
     }
   };
-  query('#nk-upload').onsubmit = async event => {
-    event.preventDefault();
-    const form = event.target, file = form.querySelector('input').files[0], current = generation;
-    const button = form.querySelector('button');
+  const upload = query('[data-nk="upload"]'), fileInput = query('[data-nk="file"]');
+  upload.onclick = () => fileInput.click();
+  fileInput.onchange = async () => {
+    const file = fileInput.files[0], current = generation, button = upload;
+    query('.nk-evidence').open = true;
     if (!file) return;
     button.disabled = true;
     try {
       status.textContent = 'Beleg wird in OneDrive abgelegt …';
       await request(endpoint() + '/upload?name=' + encodeURIComponent(file.name), file, true);
-      if (current === generation && status.isConnected) { form.reset(); await loadFiles(); }
+      if (current === generation && status.isConnected) { await loadFiles(); }
     } catch (error) {
       if (current === generation) status.textContent = error.message;
-    } finally { button.disabled = false; }
+    } finally { fileInput.value = ''; button.disabled = false; }
   };
-  query('#nk-copy').onclick = async () => {
+  query('[data-nk="copy"]').onclick = async () => {
     const rows = files.flatMap(file => {
       const entry = approved(file);
       return entry ? [[entry.category, file.name, range(entry.period.from, entry.period.to),
         entry.total == null ? 'Betrag manuell prüfen' : entry.total.toFixed(2).replace('.', ',')]] : [];
     });
     try {
-      await navigator.clipboard.writeText(['Objekt\t' + object.selectedOptions[0].textContent,
+      await navigator.clipboard.writeText(['Objekt\t' + object.name,
         'Abrechnungszeitraum\t' + range(from.value, to.value), 'Kostenart\tBeleg\tBelegzeitraum\tBelegbetrag EUR',
         ...rows.map(row => row.join('\t'))].join('\n'));
       status.textContent = 'Übernahmeliste kopiert.';

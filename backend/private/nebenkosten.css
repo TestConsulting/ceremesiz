@@ -1,0 +1,57 @@
+.nk-objects { display: grid; gap: 12px; }
+.nk-object {
+  background: #fff;
+  border: 1px solid #d6e0e0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.nk-object > summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  list-style: none;
+  padding: 17px 20px;
+}
+.nk-object > summary::-webkit-details-marker { display: none; }
+.nk-object > summary::before {
+  content: '';
+  border-right: 2px solid #436469;
+  border-bottom: 2px solid #436469;
+  width: 7px;
+  height: 7px;
+  transform: rotate(-45deg);
+}
+.nk-object[open] > summary::before { transform: rotate(45deg); }
+.nk-object > summary:hover, .nk-object[open] > summary { background: #f0f6f5; }
+.nk-object-name { flex: 1; font-size: 15px; font-weight: 700; }
+.nk-object-name small { display: block; margin-top: 3px; color: #536368; font-size: 12px; font-weight: 400; }
+.nk-summary-progress { color: #34585a; font-size: 12px; font-weight: 700; }
+.nk-content { padding: 0 18px 16px; }
+.nk-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 15px 0 8px; }
+.nk-toolbar label { font-size: 12px; font-weight: 600; }
+.nk-toolbar input, .nk-state, .nk-note {
+  background: #fff;
+  color: #162e36;
+  border: 1px solid #c8d6d8;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: inherit;
+}
+.nk-toolbar input { margin-top: 4px; }
+.nk-content [data-nk="checklist"] .tbl-wrap { border: 1px solid #d6e0e0; border-radius: 8px; }
+.nk-content [data-nk="checklist"] table { min-width: 580px; }
+.nk-content [data-nk="checklist"] thead th { background: #20394c; color: #fff; }
+.nk-content [data-nk="checklist"] tbody th { text-align: left; }
+.nk-content [data-nk="checklist"] tbody tr.nk-ok > * { background: #e8f6ec; }
+.nk-content [data-nk="checklist"] tbody tr.nk-nok > * { background: #fff0ef; }
+.nk-content [data-nk="checklist"] tbody tr.nk-open > * { background: #fff9eb; }
+.nk-state { font-weight: 700; }
+.nk-ok .nk-state { color: #145633; }
+.nk-nok .nk-state { color: #a32727; }
+.nk-open .nk-state { color: #75530d; }
+.nk-note { width: 100%; }
+.nk-diagnostic { margin-top: 4px; color: #40565b; font-size: 12px; }
+.nk-message { margin: 5px 0 10px; font-size: 12px; color: #40565b; }
+.nk-evidence { margin-top: 12px; padding-top: 10px; border-top: 1px solid #dce5e5; }
+.nk-evidence summary { margin-bottom: 8px; cursor: pointer; font-weight: 600; }
