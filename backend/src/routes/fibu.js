@@ -44,6 +44,12 @@ module.exports=function fibuRoutes({db,allowedOrigins,config=loadConfig(),ms,por
   store.recover();
   router.use(requireAuthApi,(req,res,next)=>{res.set({'Cache-Control':'no-store','X-FiBu-UI-Version':uiVersion});next();});
   const write=[requireSameOriginJson(allowedOrigins),requireCsrf];
+  require('./nebenkosten')(router, {
+    drive: config.mode === 'cloud' ? directMs.recruitingDrive : undefined,
+    company: user => companyFor(config, user, 'immo'),
+    canWrite: owner => directMs.canWrite(owner, 'immo'),
+    allowedOrigins,
+  });
   router.get('/portals/:companyId',(req,res)=>{companyFor(config,req.user,req.params.companyId);res.json(portals.list(req.params.companyId));});
   router.post('/portals/:companyId',...write,(req,res)=>{companyFor(config,req.user,req.params.companyId);res.status(201).json(portals.add(req.params.companyId,req.body,req.user.email));});
   router.post('/portals/:companyId/:provider/remove',...write,(req,res)=>{companyFor(config,req.user,req.params.companyId);if(req.body.confirmRemove!==true)fail('Entfernen bestätigen.',400);res.json(portals.remove(req.params.companyId,req.params.provider,req.body.version,req.user.email));});
