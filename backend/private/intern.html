@@ -1178,7 +1178,7 @@ if(!emps){
 }
 
 /* ---------------- Routing ---------------- */
-const ROUTES={'settings-vertragswesen':()=>viewContractWorkspace(true),'vertrag-rahmen':()=>viewContractWorkspace(),'vertrag-projekt':()=>viewContractWorkspace(),'vertrag-leistung':()=>viewContractWorkspace(),'freelancer-vertraege':()=>viewContractWorkspace(),'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,nebenkosten:viewNebenkosten,konto:viewKonto,dashboard:viewDashboard,holding:viewHolding,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"vertrieb-freelancer":()=>viewSales("recruiting"),"settings-vertrieb":()=>viewSales("settings"),"settings-freelancermap":()=>viewSales("recruiting-config"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
+const ROUTES={'settings-vertragswesen':()=>viewContractWorkspace(true),'vertrag-rahmen':()=>viewContractWorkspace(),'vertrag-projekt':()=>viewContractWorkspace(),'vertrag-leistung':()=>viewContractWorkspace(),'freelancer-vertraege':()=>viewContractWorkspace(),'freelancer-inbox':()=>viewFreelancers(true),'freelancer-akten':()=>viewFreelancers(false),'fibu-tc':()=>viewFibuHome('tc'),'fibu-immo':()=>viewFibuHome('immo'),'fibu-holding':()=>viewFibuHome('holding'),board:()=>{viewBoard();void refreshBoard()},portfolio:viewPortfolio,nebenkosten:viewNebenkosten,konto:viewKonto,dashboard:viewDashboard,holding:loadHoldingTimeline,rente:viewRente,rendite:viewRendite,vertrieb:()=>BOOT.salesPilot?viewSales("projects"):viewVertrieb(),"vertrieb-master":()=>viewSales("employees"),"vertrieb-projekte":()=>viewSales("projects"),"vertrieb-freelancer":()=>viewSales("recruiting"),"settings-vertrieb":()=>viewSales("settings"),"settings-freelancermap":()=>viewSales("recruiting-config"),marketing:viewMarketing,ppt:viewPPT,settings:viewSettings,'settings-portals':()=>viewFibuPortals(),'settings-fibu':()=>viewFibuSettings()};
 function route(){
   const h=curRoute||'dashboard';
   if(!auth.get()){location.replace('/#login');return}
@@ -1294,9 +1294,55 @@ const TL_SEED=[
  {id:'t4',date:'2023-06-28',prec:'day',title:'Gründung AC Immo Invest GmbH',text:'Gesellschafter: Taner Ceremesiz, Ugur Aktas',co:'immo',type:'gruendung'},
  {id:'t5',date:'2025-04-14',prec:'day',title:'Gesellschafterwechsel AC Immo Invest',text:'Austritt Ugur Aktas, Eintritt Soner Ceremesiz',co:'immo',type:'wechsel'},
  {id:'t7',date:'',prec:'none',title:'Gründung Brandmarke ProPersonalTeam',text:'Brandmarke unter TestConsulting. Beteiligt: Taner Ceremesiz, Soner Ceremesiz, Meltem Aydin',co:'ppt',type:'gruendung'}];
-const saveTL=()=>store.set('ch_tl_v2',tl);
-let tl=store.get('ch_tl_v2',null);
-if(!tl){const old=store.get('ch_tl_v1',null);tl=(old||TL_SEED).map(e=>({...e}));const so=tl.find(e=>e.id==='t6');if(so&&so.date==='2026-11-01'){Object.assign(so,TL_SEED.find(e=>e.id==='t6'))}saveTL()}
+let tl=store.get('ch_tl_v2',null)||store.get('ch_tl_v1',null)||TL_SEED;
+const legacyTimeline=tl.map(event=>({...event}));
+const oldSoner=legacyTimeline.find(event=>event.id==='t6'&&event.date==='2026-11-01');
+if(oldSoner)Object.assign(oldSoner,TL_SEED.find(event=>event.id==='t6'));
+const timelineUrl='/api/holding-timeline';
+async function timelineRequest(path='',method='GET',body){
+  const response=await fetch(timelineUrl+path,body?{
+    method,headers:{'Content-Type':'application/json','X-CSRF-Token':BOOT.csrfToken},body:JSON.stringify(body)
+  }:undefined);
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'Zeitachse konnte nicht gespeichert werden.');
+  return result;
+}
+async function loadHoldingTimeline(){
+  const main=$('#main');
+  main.innerHTML=head('holding','Beteiligungen & Historie','Unsere Geschichte')+
+    '<p role="status" id="tlLoading">Zeitachse wird geladen …</p>';
+  const loading=$('#tlLoading');
+  try{
+    if(store.get('ch_tl_shared_v1',false))tl=await timelineRequest();
+    else{
+      tl=await timelineRequest('/import','POST',legacyTimeline);
+      store.set('ch_tl_shared_v1',true);
+    }
+    if(loading.isConnected)viewHolding();
+  }catch(error){
+    if(loading.isConnected){
+      loading.textContent=error.message+' ';
+      const retry=document.createElement('button');
+      retry.className='btn sm';
+      retry.textContent='Erneut versuchen';
+      retry.onclick=loadHoldingTimeline;
+      loading.append(retry);
+    }
+  }
+}
+let timelineSaving=false;
+async function saveTimeline(method,body,message){
+  if(timelineSaving)return;
+  timelineSaving=true;
+  try{
+    tl=await timelineRequest('',method,body);
+    tlDel=null;
+    tlForm=null;
+    if(curRoute==='holding')viewHolding();
+    toast(message);
+  }catch(error){toast(error.message)}
+  finally{timelineSaving=false}
+}
 let logos=store.get('ch_logos_v1',{});
 const saveLogos=()=>store.set('ch_logos_v1',logos);
 const HOLD_LOGO=()=>{const i=document.querySelector('img.logo');return i?i.src:null};
@@ -1481,7 +1527,7 @@ function renderTL(){
   $$('#tlWrap [data-tled]').forEach(b=>b.onclick=()=>{tlForm={...tl.find(x=>x.id===b.dataset.tled)};renderTLForm();$('#tl_title').focus()});
   $$('#tlWrap [data-tldel]').forEach(b=>b.onclick=()=>{tlDel=b.dataset.tldel;renderTL()});
   $$('#tlWrap [data-tlno]').forEach(b=>b.onclick=()=>{tlDel=null;renderTL()});
-  $$('#tlWrap [data-tlok]').forEach(b=>b.onclick=()=>{tl=tl.filter(x=>x.id!==b.dataset.tlok);tlDel=null;saveTL();renderTL();toast('Ereignis gelöscht')});
+  $$('#tlWrap [data-tlok]').forEach(b=>b.onclick=()=>saveTimeline('DELETE',{id:b.dataset.tlok},'Ereignis gelöscht'));
 }
 function renderTLForm(){
   const w=$('#tlFormWrap');if(!w)return;if(!tlForm){w.innerHTML='';return}const f=tlForm;
@@ -1508,11 +1554,11 @@ function renderTLForm(){
   $('#tlOv').onclick=e=>{if(e.target.id==='tlOv')close()};
   const db=$('#tlDelBtn');if(db)db.onclick=()=>{keep();f._confirm=true;renderTLForm()};
   const dn=$('#tlDelNo');if(dn)dn.onclick=()=>{keep();f._confirm=false;renderTLForm()};
-  const dk=$('#tlDelOk');if(dk)dk.onclick=()=>{tl=tl.filter(x=>x.id!==f.id);saveTL();tlForm=null;viewHolding();toast('Ereignis gelöscht')};
+  const dk=$('#tlDelOk');if(dk)dk.onclick=()=>saveTimeline('DELETE',{id:f.id},'Ereignis gelöscht');
   $('#tlF').onsubmit=e=>{e.preventDefault();const t=$('#tl_title').value.trim();if(!t){$('#tl_title').closest('.field').classList.add('missing');toast('Bitte einen Titel eingeben');return}
     const d={title:t,date:$('#tl_date').value,prec:$('#tl_date').value?$('#tl_prec').value:'none',co:$('#tl_co').value,type:$('#tl_type').value,text:$('#tl_text').value.trim(),img:f.img||''};
-    if(f.id)Object.assign(tl.find(x=>x.id===f.id),d);else tl.push({id:'t'+Date.now(),...d});
-    saveTL();tlForm=null;viewHolding();toast(f.id?'Ereignis gespeichert':'Ereignis hinzugefügt')};
+    if(!f.id)f.newId||='t'+crypto.randomUUID();
+    void saveTimeline('PUT',{event:{id:f.id||f.newId,...d},create:!f.id},f.id?'Ereignis gespeichert':'Ereignis hinzugefügt')};
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tlForm){tlForm=null;renderTLForm()}});
 

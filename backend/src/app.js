@@ -58,7 +58,7 @@ function createApp(options = {}) {
   const normalJson=express.json({ limit: '10kb' });
   const templateJson=express.json({ limit: '2mb' });
   app.use(['/api/freelancers/records/:id/templates/:type', '/api/freelancers/contract-config/:type'], templateJson);
-  app.use((req,res,next)=>req.path.startsWith('/api/sales/') || /^\/api\/task-board\/?$/i.test(req.path) || req.path.startsWith('/api/fibu-runner/')||/^\/api\/fibu\/imports\/[^/]+$/.test(req.path)?next():normalJson(req,res,next));
+  app.use((req,res,next)=>req.path.startsWith('/api/sales/') || /^\/api\/holding-timeline(?:\/|$)/.test(req.path) || /^\/api\/task-board\/?$/i.test(req.path) || req.path.startsWith('/api/fibu-runner/')||/^\/api\/fibu\/imports\/[^/]+$/.test(req.path)?next():normalJson(req,res,next));
   app.use(session({
     name: SESSION_COOKIE,
     secret,
@@ -77,6 +77,7 @@ function createApp(options = {}) {
   app.use('/api/fibu-runner', fibu.runnerRouter);
   const taskBoard=require('./routes/task-board')(db,allowedOrigins);
   app.use('/api/task-board',taskBoard.router);
+  app.use('/api/holding-timeline', require('./routes/holding-timeline')({ db, allowedOrigins }));
   app.use('/api/sales', require('./routes/sales')({ db, allowedOrigins, access:salesAccess, recruitingDrive:fibu.recruitingDrive, recruitingCompanyFor:fibu.recruitingCompanyFor }));
   app.use('/api/freelancers', require('./routes/freelancers')({
     db, allowedOrigins, secret: process.env.FREELANCER_RECORD_SECRET || secret,
